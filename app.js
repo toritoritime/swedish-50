@@ -22,7 +22,7 @@ function save(){S.t=now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(
 
 /* ---------- spaced repetition (SM-2 style) ---------- */
 const st=i=>S.words[W[i].w];
-function status(i){const s=st(i);if(!s)return"new";if(s.i>=21)return"mst";if(s.i>=1)return"lnt";return"lrn"}
+function status(i){const s=st(i);if(!s)return"new";if(s.i>=21)return"mst";if(s.i>=3)return"lnt";return"lrn"}
 function isDue(i){const s=st(i);return s&&s.d<=now()}
 function next(s,q){ // q: 0 again, 1 hard, 2 good, 3 easy
  s=s?{...s}:{r:0,i:0,e:2.5,d:0,l:0,f:now()};
@@ -166,7 +166,7 @@ async function drawDlgList(){
  $("dlgbox").innerHTML=`<p class="sub" style="margin-top:0">A short dialogue for every 25 words. Each one mostly uses its own 25 words plus words from earlier units; the unit’s new words are <mark class="nw">highlighted</mark>. Listen first, then say every line yourself.</p>
  <div class="dlist" style="margin-top:16px">${DL.map(d=>{const u=d.unit,ws=W.filter(w=>w.unit===u),k=ws.filter(w=>st(W.indexOf(w))).length,r=S.dlg[d.id];
   return `<button class="dcard" data-d="${d.id}"><i>Unit ${u+1} · words ${u*25+1}–${u*25+25}</i><b>${esc(d.title)}</b><i>${esc(d.en)} · ${d.lines.length} lines</i><div class="meter"><i style="width:${k*4}%"></i></div><i>${k}/25 words started${r?` · best score ${r.best}%`:""}</i></button>`}).join("")}</div>
- ${takes.length?`<h3 style="margin-top:26px">Your saved recordings</h3><div id="takes">${takes.sort((a,b)=>b.ts-a.ts).map(t=>{const d=DL.find(x=>x.id===t.dlg);return `<div class="sw" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 200px">${esc(d?d.title:t.dlg)} · ${t.score}%<small class="hint" style="display:block;font-weight:400">${new Date(t.ts).toLocaleString()}</small></b><button class="say" data-play="${t.id}">▶ Play</button><button class="say" data-dl="${t.id}">Download</button><button class="say" data-del="${t.id}">Delete</button></div>`}).join("")}</div>`:""}`;
+ ${takes.length?`<h3 style="margin-top:26px">Your saved recordings</h3><div id="takes">${takes.sort((a,b)=>b.ts-a.ts).map(t=>{const d=DL.find(x=>x.id===t.dlg);return `<div class="sw" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 200px">${esc(d?d.title:t.dlg)} · ${t.score}${t.score==="–"?"":"%"}<small class="hint" style="display:block;font-weight:400">${new Date(t.ts).toLocaleString()}</small></b><button class="say" data-play="${t.id}">▶ Play</button><button class="say" data-dl="${t.id}">Download</button><button class="say" data-del="${t.id}">Delete</button></div>`}).join("")}</div>`:""}`;
  $("dlgbox").querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>openDlg(b.dataset.d));
  $("dlgbox").querySelectorAll("[data-play]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.play);if(t)showResult(DL.find(x=>x.id===t.dlg),t.lines.map(l=>({blob:l.blob,s:l.s,marks:l.marks})),true)});
  $("dlgbox").querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.dl);if(t)downloadTake(t.lines.map(l=>l.blob),t.dlg)});
@@ -206,7 +206,7 @@ function drawPractice(){
  <div class="qbar"><i style="width:${j/d.lines.length*100}%"></i></div>
  <div class="prac"><span class="who ${l.sp}" style="font-weight:800">${l.sp}</span>
   <div class="sv" id="psv">${t?markScored(l.sv,t.marks):markNew(l.sv,d.unit)}</div><div class="tr hint">${esc(l.en)}</div>
-  ${t?`<div class="row" style="margin-top:8px;align-items:baseline"><span class="big-score" style="color:${grd(t.s)[1]}">${t.s}%</span><b style="color:${grd(t.s)[1]}">${grd(t.s)[0]}</b></div>${t.heard!=null?`<p class="heard">Heard: “${esc(t.heard)||"nothing"}”</p>`:`<p class="heard">${SR?"":"Scoring needs Chrome, Edge or Safari."}</p>`}`:""}
+  ${t?(t.s==null?`<p class="heard"><b>Recorded.</b> This browser couldn’t score it: scoring needs speech recognition (Chrome, Edge or Safari, online).</p>`:`<div class="row" style="margin-top:8px;align-items:baseline"><span class="big-score" style="color:${grd(t.s)[1]}">${t.s}%</span><b style="color:${grd(t.s)[1]}">${grd(t.s)[0]}</b></div><p class="heard">Heard: “${esc(t.heard)||"nothing"}”</p>`):""}
   <div class="lvl" aria-hidden="true"><i id="lvl"></i></div>
   <div class="row"><button class="btn" id="model">▶ Listen</button><button class="btn rec" id="rec">● ${t?"Re-record":"Record"}</button><button class="btn" id="mine" ${t?"":"disabled"}>▶ My take</button></div>
   <div class="row"><button class="btn sm" id="prev" ${j?"":"disabled"}>← Previous</button><span style="flex:1"></span><button class="btn sm pri" id="nextl" ${t?"":"disabled"}>${j===d.lines.length-1?"Finish ✓":"Next line →"}</button></div>
@@ -223,36 +223,37 @@ let recording=false,rec=null,recog=null,meterRAF=0,silenceT=0;
 function stopRec(){if(rec&&rec.state!=="inactive")rec.stop();try{recog&&recog.stop()}catch(e){}cancelAnimationFrame(meterRAF);clearTimeout(silenceT)}
 async function record(target){
  stopAudio();let stream;try{stream=await getMic()}catch(e){$("pstat").textContent="Microphone blocked.";return}
- const chunks=[],alts=[];let heard=null,recDone=false,recogDone=!SR;
+ const chunks=[],alts=[];let heard=null,recDone=false,recogDone=!SR,srFail=!SR;
  rec=new MediaRecorder(stream);rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
  const finish=()=>{if(!recDone||!recogDone)return;const blob=new Blob(chunks,{type:rec.mimeType||"audio/webm"});
-  const sc=SR?scoreLine(target,alts.length?alts:[""]):{s:0,marks:norm(target).map(()=>"near"),heard:null};
-  P.takes[P.j]={blob,s:sc.s,marks:sc.marks,heard:SR?(sc.heard??""):null};recording=false;drawPractice();setTimeout(()=>play(URL.createObjectURL(blob),""),150)};
+  const sc=!srFail?scoreLine(target,alts.length?alts:[""]):{s:null,marks:norm(target).map(()=>""),heard:null};
+  P.takes[P.j]={blob,s:sc.s,marks:sc.marks,heard:!srFail?(sc.heard??""):null};recording=false;drawPractice();setTimeout(()=>play(URL.createObjectURL(blob),""),150)};
  rec.onstop=()=>{recDone=true;finish()};
  if(SR){recog=new SR();recog.lang="sv-SE";recog.interimResults=false;recog.maxAlternatives=5;recog.continuous=false;
   recog.onresult=e=>{for(const r of e.results){for(let k=0;k<r.length;k++)alts.push(r[k].transcript)}};
-  recog.onend=()=>{recogDone=true;if(rec.state!=="inactive")rec.stop();finish()};recog.onerror=()=>{};try{recog.start()}catch(e){recogDone=true}}
+  recog.onend=()=>{recogDone=true;if(rec.state!=="inactive")rec.stop();finish()};recog.onerror=e=>{if(/network|not-allowed|service-not-allowed|language-not-supported/.test(e.error))srFail=true};try{recog.start()}catch(e){recogDone=true}}
  rec.start();recording=true;$("rec").textContent="■ Stop";$("pstat").textContent="Recording… say the line.";
  // level meter + auto stop after silence
  try{const ac=new (window.AudioContext||window.webkitAudioContext)(),src=ac.createMediaStreamSource(stream),an=ac.createAnalyser();an.fftSize=512;src.connect(an);const buf=new Uint8Array(an.fftSize);let spoke=false,quiet=0,t0=performance.now();
   const tick=()=>{an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));const lv=Math.min(1,m/60);const el=$("lvl");if(el)el.style.width=(lv*100)+"%";
    if(lv>.15){spoke=true;quiet=0}else if(spoke)quiet+=16;if((spoke&&quiet>1400)||performance.now()-t0>15000){stopRec();ac.close();return}meterRAF=requestAnimationFrame(tick)};tick()}catch(e){silenceT=setTimeout(stopRec,8000)}
 }
-function finishPractice(){const d=P.d,lines=P.takes;const total=Math.round(lines.reduce((a,t)=>a+(t?t.s:0),0)/lines.length);
- const r=S.dlg[d.id]||{best:0,n:0};r.best=Math.max(r.best,total);r.last=total;r.n++;S.dlg[d.id]=r;save();
+const avg=lines=>{const sc=lines.filter(t=>t&&t.s!=null);return sc.length?Math.round(sc.reduce((a,t)=>a+t.s,0)/lines.length):null};
+function finishPractice(){const d=P.d,lines=P.takes;const total=avg(lines);
+ if(total!=null){const r=S.dlg[d.id]||{best:0,n:0};r.best=Math.max(r.best,total);r.last=total;r.n++;S.dlg[d.id]=r;save()}
  showResult(d,lines,false,total)}
 async function showResult(d,lines,saved,total){
- total=total??Math.round(lines.reduce((a,t)=>a+(t?t.s:0),0)/lines.length);
+ total=total===undefined?avg(lines):total;const T=total==null?"–":total+"%",G=total==null?["Not scored","var(--mute)"]:grd(total);
  $("dlgbox").innerHTML=`<button class="say" id="back">← All dialogues</button>
  <h2 style="margin-top:14px">${esc(d.title)}: your version</h2>
- <div class="row" style="align-items:baseline"><span class="big-score" style="color:${grd(total)[1]}">${total}%</span><b style="color:${grd(total)[1]}">${grd(total)[0]}</b><span class="hint">total score${S.dlg[d.id]?` · best ${S.dlg[d.id].best}%`:""}</span></div>
+ <div class="row" style="align-items:baseline"><span class="big-score" style="color:${G[1]}">${T}</span><b style="color:${G[1]}">${G[0]}</b><span class="hint">total score${S.dlg[d.id]?` · best ${S.dlg[d.id].best}%`:""}</span></div>
  <div class="row"><button class="btn pri" id="playall">▶ Play my whole dialogue</button>${saved?"":`<button class="btn" id="savet">Save this recording</button>`}<button class="btn" id="dlt">Download (.wav)</button><button class="btn" id="again">Try again</button></div>
  <p class="hint" id="rstat" aria-live="polite"></p>
- <div class="script" id="script">${d.lines.map((l,j)=>{const t=lines[j];return `<div class="dl" id="l${j}"><span class="who ${l.sp}">${l.sp}</span><div><div class="sv">${t?markScored(l.sv,t.marks||[]):esc(l.sv)}</div><div class="tr">${esc(l.en)}</div></div><span class="sc" style="color:${t?grd(t.s)[1]:"var(--mute)"}">${t?t.s+"%":"–"}</span></div>`}).join("")}</div>`;
+ <div class="script" id="script">${d.lines.map((l,j)=>{const t=lines[j];return `<div class="dl" id="l${j}"><span class="who ${l.sp}">${l.sp}</span><div><div class="sv">${t?markScored(l.sv,t.marks||[]):esc(l.sv)}</div><div class="tr">${esc(l.en)}</div></div><span class="sc" style="color:${t&&t.s!=null?grd(t.s)[1]:"var(--mute)"}">${t&&t.s!=null?t.s+"%":"–"}</span></div>`}).join("")}</div>`;
  $("back").onclick=()=>{stopAll();drawDlgList()};$("again").onclick=()=>startPractice(d);
  $("playall").onclick=async()=>{const me=++lrun;for(let j=0;j<lines.length;j++){if(me!==lrun)return;if(!lines[j])continue;cueLine(j);await play(URL.createObjectURL(lines[j].blob),"");await wait(250)}if(me===lrun)cueLine(-1)};
  $("dlt").onclick=()=>downloadTake(lines.filter(Boolean).map(t=>t.blob),d.id);
- const sv=$("savet");if(sv)sv.onclick=async()=>{const ok=await putTake({id:d.id+"-"+now(),dlg:d.id,ts:now(),score:total,lines:lines.map(t=>t?{blob:t.blob,s:t.s,marks:t.marks}:{blob:new Blob(),s:0,marks:[]})});$("rstat").textContent=ok?"Saved in this browser. Find it under Dialogues → Your saved recordings.":"Couldn’t save in this browser; use Download instead.";if(ok)sv.disabled=true};
+ const sv=$("savet");if(sv)sv.onclick=async()=>{const ok=await putTake({id:d.id+"-"+now(),dlg:d.id,ts:now(),score:total??"–",lines:lines.map(t=>t?{blob:t.blob,s:t.s,marks:t.marks}:{blob:new Blob(),s:0,marks:[]})});$("rstat").textContent=ok?"Saved in this browser. Find it under Dialogues → Your saved recordings.":"Couldn’t save in this browser; use Download instead.";if(ok)sv.disabled=true};
 }
 async function downloadTake(blobs,name){
  try{const ac=new (window.AudioContext||window.webkitAudioContext)();const bufs=[];for(const b of blobs){if(!b.size)continue;bufs.push(await ac.decodeAudioData(await b.arrayBuffer()))}

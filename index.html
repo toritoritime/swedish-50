@@ -141,7 +141,7 @@ textarea{width:100%;min-height:80px;font:13px ui-monospace,monospace;border-radi
 .dock[hidden]{display:none}.dhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:15px}
 .pv{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}.pv iframe,.pv>div{position:absolute;inset:0;width:100%;height:100%}
 .drow{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-@media(max-width:600px){.opts,.dlist{grid-template-columns:minmax(0,1fr)}.g{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:600px){.opts,.dlist{grid-template-columns:minmax(0,1fr)}.g{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{gap:4px}.st{padding:6px 2px}.st b{font-size:20px}.st small{font-size:11px;flex-direction:column;gap:2px}
  .face{padding-left:58px;background-image:linear-gradient(90deg,transparent 38px,var(--margin) 38px,var(--margin) 40px,transparent 40px),repeating-linear-gradient(var(--card) 0 31px,var(--rule) 31px 32px)}
  .dl{grid-template-columns:minmax(0,1fr) auto}.dl .who{grid-column:1/-1;padding:0}
  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start;width:auto}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--mute);font-weight:400;font-size:13px}.stack td:empty{display:none}.stack td.ut{padding-inline-start:0}.stack td.ut::before{content:none}
@@ -204,6 +204,7 @@ textarea{width:100%;min-height:80px;font:13px ui-monospace,monospace;border-radi
 
  <p class="foot" id="foot">Word order: the 8 Sidor frequency list (easy-Swedish news, MayADevBe on GitHub) cross-checked against OpenSubtitles spoken-Swedish counts (hermitdave/FrequencyWords). Each word is ranked by the geometric mean of its two ranks; words only common in news (internet, Sverige, corona…) and the site’s “Lyssna” button drop out. “Sounds like” is a rough guide to everyday Stockholm speech. Word, phrase and dialogue audio: ElevenLabs (voices Olivia and Elin). Athina’s clips: her two Swedish-speaking vlogs, cut on her own Swedish caption timings and played through YouTube’s embedded player; English translations are mine. Pronunciation scores compare what speech recognition hears with the line’s words, so they measure clarity rather than accent.</p>
 </div>
+<script>window.PRACTICE_URL="https://toritoritime.github.io/swedish-50/";</script>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>
