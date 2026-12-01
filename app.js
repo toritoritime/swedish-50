@@ -1,0 +1,286 @@
+{
+const D=window.DATA,W=D.words,DL=D.dialogues,VID=D.vid;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const MIN=60e3,DAY=864e5,now=()=>Date.now(),today=()=>new Date().toISOString().slice(0,10);
+const POS={conj:["Conjunction","#b3261e"],prep:["Preposition","#7c3aed"],pron:["Pronoun","#0f766e"],art:["Article","#005b99"],verb:["Verb","#c2410c"],adv:["Adverb","#6b7280"],inf:["Infinitive marker","#9a7b00"],adj:["Adjective","#be185d"],noun:["Noun","#4d7c0f"],num:["Number","#0e7490"]};
+const ST={new:["New","var(--new)"],lrn:["Learning","var(--lrn)"],lnt:["Learnt","var(--lnt)"],mst:["Mastered","var(--mst)"]};
+
+/* ---------- storage: this browser always; the artifact's own database when the page runs on Claude ---------- */
+const KEY="s100-v1";
+let S={v:1,words:{},daily:{d:"",n:0},dlg:{},perDay:10,t:0};
+try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.v===1)S=Object.assign(S,x)}catch(e){}
+let cdb=null,cref=null,saveT=0;
+function save(){S.t=now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+ clearTimeout(saveT);saveT=setTimeout(async()=>{let where="this browser";if(cref){try{await cref.set({json:JSON.stringify(S),t:S.t});where="your Claude account"}catch(e){}}
+ $("saved").textContent="Progress saved to "+where+" · "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});$("bk").value=btoa(unescape(encodeURIComponent(JSON.stringify(S))))},400)}
+(async()=>{try{if(!window.claude||!claude.use)return;const db=await claude.use("db"),user=await claude.use("user");if(!db||!user)return;const id=await user.id();
+ cref=db.collection("data/users/"+id).doc("s100");const snap=await cref.get();const d=snap&&(snap.data?snap.data():snap);
+ if(d&&d.json&&d.t>(S.t||0)){const x=JSON.parse(d.json);if(x.v===1){S=Object.assign(S,x);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}renderAll()}}
+ else save();$("saved").textContent="Progress syncs to your Claude account."}catch(e){}})();
+
+/* ---------- spaced repetition (SM-2 style) ---------- */
+const st=i=>S.words[W[i].w];
+function status(i){const s=st(i);if(!s)return"new";if(s.i>=21)return"mst";if(s.i>=1)return"lnt";return"lrn"}
+function isDue(i){const s=st(i);return s&&s.d<=now()}
+function next(s,q){ // q: 0 again, 1 hard, 2 good, 3 easy
+ s=s?{...s}:{r:0,i:0,e:2.5,d:0,l:0,f:now()};
+ if(q===0){s.l++;s.r=0;s.i=0;s.e=Math.max(1.3,s.e-.2);s.d=now()+MIN}
+ else if(s.r===0||s.i<1){ if(q===1){s.i=Math.max(s.i,0);s.d=now()+10*MIN;s.e=Math.max(1.3,s.e-.15)} else {s.r++;s.i=q===3?4:1;if(q===3)s.e+=.15;s.d=now()+s.i*DAY} }
+ else { s.r++;if(q===1){s.i=Math.max(1,s.i*1.2);s.e=Math.max(1.3,s.e-.15)} else if(q===2){s.i=s.i*s.e} else {s.i=s.i*s.e*1.3;s.e+=.15} s.i=Math.round(s.i*10)/10;s.d=now()+s.i*DAY }
+ s.g=q;s.at=now();return s}
+const ivl=s=>{const ms=s.d-now();if(ms<=0)return"now";if(ms<36e5)return Math.max(1,Math.round(ms/MIN))+" min";if(ms<DAY)return Math.round(ms/36e5)+" h";const d=Math.round(ms/DAY);return d+(d===1?" day":" days")};
+function grade(i,q){S.words[W[i].w]=next(st(i),q);if(!wasSeen[i]){wasSeen[i]=1}save();drawStats();drawList();pickCard()}
+const wasSeen={};
+
+function drawStats(){
+ const c={new:0,lrn:0,lnt:0,mst:0};W.forEach((_,i)=>c[status(i)]++);const due=W.filter((_,i)=>isDue(i)).length;
+ $("strip").innerHTML=["mst","lnt","lrn","new"].map(k=>`<i style="width:${c[k]}%;background:${ST[k][1]}" title="${ST[k][0]} ${c[k]}"></i>`).join("");
+ $("stats").innerHTML=["new","lrn","lnt","mst"].map(k=>`<div class="st"><b>${c[k]}</b><small><span class="dot" style="background:${ST[k][1]}"></span>${ST[k][0]}</small></div>`).join("")+`<div class="st"><b>${due}</b><small>Due now</small></div>`;
+}
+
+/* ---------- learn (cards) ---------- */
+let cur=-1,flipped=false;
+function newLeft(){if(S.daily.d!==today())S.daily={d:today(),n:0};return Math.max(0,S.perDay-S.daily.n)}
+function pickCard(){
+ const due=W.map((_,i)=>i).filter(isDue).sort((a,b)=>st(a).d-st(b).d);
+ const fresh=W.map((_,i)=>i).filter(i=>!st(i));
+ const nl=newLeft();
+ $("qcount").textContent=`${due.length} due · ${Math.min(nl,fresh.length)} new left today`;
+ let i=due[0];if(i===undefined&&nl>0)i=fresh[0];
+ if(i===undefined){cur=-1;const soon=W.map((_,k)=>k).filter(k=>st(k)).sort((a,b)=>st(a).d-st(b).d)[0];
+  $("learnbox").innerHTML=`<div class="empty"><b>Bra jobbat! All done for now.</b><p class="sub" style="margin:6px auto 0">${fresh.length?"You’ve met today’s new words. ":"You’ve met all 100 words. "}${soon!==undefined?"Next review in "+ivl(st(soon))+" ("+esc(W[soon].w)+").":""}</p><div class="row" style="justify-content:center"><button class="btn sm pri" id="more">Learn 5 more new words</button><button class="btn sm" id="todlg">Practise a dialogue</button></div></div>`;
+  $("more").onclick=()=>{S.daily.n-=5;save();pickCard()};$("todlg").onclick=()=>tab("dlg");if(!fresh.length)$("more").remove();return}
+ showCard(i);
+}
+function showCard(i){
+ cur=i;flipped=false;const w=W[i],p=POS[w.pos]||["Word","#555"],s=st(i),stt=status(i);
+ $("learnbox").innerHTML=`<div class="stage"><button class="card" id="card" aria-label="Flashcard, tap to flip">
+ <div class="face front"><div class="top"><span>No. ${w.n} · unit ${w.unit+1}${s?"":" · <b style=\"color:var(--blue)\">new word</b>"}</span><span class="pill" style="background:${p[1]}">${p[0]}</span></div>
+ <div class="big">${esc(w.w)}</div><div class="snd">sounds like ${esc(w.snd)}</div><div class="hint">Tap the card to see the meaning</div></div>
+ <div class="face back"><div class="top"><span>${esc(w.w)}</span><span><span class="dot" style="background:${ST[stt][1]};display:inline-block"></span> ${ST[stt][0]}</span></div>
+ <div class="en">${esc(w.en)}</div><p class="note">${esc(w.note)}</p><div class="ex"><b>${esc(w.ex)}</b><i>${esc(w.exEn)}</i></div></div></button></div>
+ <div class="g" id="grades">${["Again","Hard","Good","Easy"].map((l,q)=>`<button class="q${q}" data-q="${q}" disabled>${l}<small>${ivl(next(s,q))}</small></button>`).join("")}</div>
+ <div class="row"><button class="say" id="hear">▶ Hear it</button><button class="say" id="hearc">▶ ${esc(w.ch)}</button>${w.clip?`<a class="say" data-clip="${i}" href="${ytl(w.clip.v,w.clip.s)}" target="_blank" rel="noopener">▶ Athina says it</a>`:""}<button class="btn sm" id="flipb">Flip</button></div>
+ <p class="hint">Keys: space flips, 1–4 grade.</p>`;
+ $("card").onclick=flip;$("flipb").onclick=flip;$("hear").onclick=()=>play(w.aw,w.w);$("hearc").onclick=()=>play(w.ac,w.ch);
+ document.querySelectorAll("#grades button").forEach(b=>b.onclick=()=>{if(!st(i)){if(S.daily.d!==today())S.daily={d:today(),n:0};S.daily.n++}grade(i,+b.dataset.q)});
+}
+function flip(){flipped=!flipped;$("card").classList.toggle("flip",flipped);if(flipped)document.querySelectorAll("#grades button").forEach(b=>b.disabled=false)}
+$("perday").value=String(S.perDay);$("perday").onchange=e=>{S.perDay=+e.target.value;save();pickCard()};
+document.addEventListener("keydown",e=>{if($("v-learn").hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||cur<0)return;
+ if(e.key===" "){e.preventDefault();flip()}if(flipped&&/^[1-4]$/.test(e.key)){const b=document.querySelector(`#grades [data-q="${+e.key-1}"]`);b&&b.click()}});
+
+/* ---------- audio ---------- */
+let curA=null;
+function stopAudio(){if(curA){curA.pause();curA=null}try{speechSynthesis.cancel()}catch(e){}}
+function tts(text,rate){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(text);u.lang="sv-SE";u.rate=rate||.9;const v=speechSynthesis.getVoices().find(v=>/^sv/i.test(v.lang));if(v)u.voice=v;u.onend=u.onerror=res;speechSynthesis.speak(u)}catch(e){res()}})}
+function play(src,text,rate){stopAudio();if(!src)return tts(text,rate);return new Promise(res=>{const a=new Audio(src);curA=a;a.preservesPitch=true;a.playbackRate=rate||1;a.onended=()=>res();a.onerror=()=>tts(text,rate).then(res);a.play().catch(()=>res())})}
+
+/* ---------- YouTube (embedded player, plays only the line) ---------- */
+const ytl=(v,s)=>"https://www.youtube.com/watch?v="+VID[v][0]+"&t="+Math.max(0,Math.floor(s)-1)+"s";
+let yt=null,ytReady=false,ytOk=false,lastClip=-1,clipDone=null;
+window.onYouTubeIframeAPIReady=()=>{ytOk=true};
+try{const sc=document.createElement("script");sc.src="https://www.youtube.com/iframe_api";document.head.appendChild(sc)}catch(e){}
+function playClip(i,rate){
+ const c=W[i].clip;if(!c)return Promise.resolve(false);lastClip=i;
+ if(!ytOk||!window.YT||!YT.Player)return Promise.resolve(false);
+ stopAudio();$("dock").hidden=false;$("dtitle").textContent="Athina: “"+c.t+"”";$("dyt").href=ytl(c.v,c.s);
+ return new Promise(res=>{clipDone=res;const go=()=>{try{yt.setPlaybackRate(rate||1)}catch(e){}yt.loadVideoById({videoId:VID[c.v][0],startSeconds:Math.max(0,c.s-.15),endSeconds:c.e+.25})};
+  if(yt&&ytReady)go();else if(!yt){yt=new YT.Player("ytp",{playerVars:{playsinline:1,rel:0,cc_load_policy:1,cc_lang_pref:"sv",hl:"sv"},events:{onReady:()=>{ytReady=true;go()},onStateChange:e=>{if(e.data===0&&clipDone){const f=clipDone;clipDone=null;f(true)}}}})}
+  setTimeout(()=>{if(clipDone===res){clipDone=null;res(true)}},(c.e-c.s)*1000/(rate||1)+6000)});
+}
+document.addEventListener("click",e=>{const a=e.target.closest("[data-clip]");if(!a)return;if(ytOk&&window.YT&&YT.Player){e.preventDefault();dStop();playClip(+a.dataset.clip)}});
+$("dclose").onclick=()=>{try{yt.stopVideo()}catch(e){}$("dock").hidden=true};
+$("dagain").onclick=()=>{if(lastClip>=0)playClip(lastClip,1)};$("dslow").onclick=()=>{if(lastClip>=0)playClip(lastClip,.75)};
+
+/* ---------- quiz ---------- */
+let Q=[],qi=0,score=0;
+function startQuiz(){const seen=W.map((_,i)=>i).filter(i=>st(i));const pool=seen.length>=4?seen:W.map((_,i)=>i).slice(0,25);
+ Q=shuffle(pool.slice()).slice(0,10).map((i,k)=>({i,sv2en:k%2===0}));qi=0;score=0;drawQ()}
+function drawQ(){const v=$("v-quiz");
+ if(qi>=Q.length){v.innerHTML=`<p class="hint">Quiz finished</p><p class="score">${score}/${Q.length}</p><p class="sub">${score>=Q.length-1?"Jättebra!":score>=Q.length*.6?"Bra jobbat! Missed words are due again now.":"Keep going. Missed words are due again now so you’ll see them in Learn."}</p><div class="row"><button class="btn pri" id="qa">New quiz</button><button class="btn" id="qc">Back to Learn</button></div>`;$("qa").onclick=startQuiz;$("qc").onclick=()=>tab("learn");return}
+ const q=Q[qi],w=W[q.i],k=q.sv2en?"en":"w";const opts=shuffle([q.i,...shuffle(W.map((_,i)=>i).filter(i=>i!==q.i&&W[i].en!==w.en)).slice(0,3)]);
+ v.innerHTML=`<div class="qinfo"><span>Question ${qi+1} of ${Q.length}${Q.length<10?" (quizzing the words you’ve met)":""}</span><span>Score ${score}</span></div><div class="qbar"><i style="width:${qi/Q.length*100}%"></i></div>
+ <p class="qword">${esc(q.sv2en?w.w:w.en)}</p><p class="hint" style="margin:0 0 16px">${q.sv2en?"What does this mean?":"How do you say this in Swedish?"}</p>
+ <div class="opts">${opts.map(o=>`<button class="opt" data-o="${o}">${esc(W[o][k])}</button>`).join("")}</div><p class="fb" id="fb" aria-live="polite"></p>`;
+ if(q.sv2en)play(w.aw,w.w);
+ v.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{const ok=+b.dataset.o===q.i;v.querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(+x.dataset.o===q.i)x.classList.add("ok")});if(!ok)b.classList.add("no");
+  if(ok)score++;else if(st(q.i)){S.words[w.w]=next(st(q.i),0);save();drawStats();drawList()}
+  $("fb").innerHTML=(ok?`<span style="color:var(--good)">Rätt!</span> `:`<span style="color:var(--bad)">Inte riktigt.</span> `)+`${esc(w.w)} = ${esc(w.en)}. <button class="btn sm pri" id="nx" style="margin-left:8px">Next</button>`;$("nx").onclick=()=>{qi++;drawQ()};$("nx").focus()})}
+
+/* ---------- say it ---------- */
+const wre=w=>new RegExp("(^|[^\\p{L}])("+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")(?=[^\\p{L}]|$)","iu");
+const hi=(t,w)=>esc(t).replace(wre(w),'$1<span class="on">$2</span>');
+const yg=t=>"https://youglish.com/pronounce/"+encodeURIComponent(t+":f")+"/swedish";
+function sayIdx(){const q=$("q").value.trim().toLowerCase(),u=+$("sayUnit").value;return W.map((_,i)=>i).filter(i=>(!$("onlyL").checked||st(i))&&(u<0||W[i].unit===u)&&(!q||W[i].w.includes(q)||W[i].en.toLowerCase().includes(q)))}
+function drawSay(){const ids=sayIdx();
+ $("saylist").innerHTML=ids.length?ids.map(i=>{const w=W[i],c=w.clip;return `<div class="sw"><h3>${w.n}. ${esc(w.w)} <small>${esc(w.en)} · sounds like ${esc(w.snd)} · ${ST[status(i)][0]}</small></h3>
+ <div class="ln"><button class="say" data-a="${i}:w" aria-label="Play word">▶</button><span>${esc(w.w)}</span></div>
+ <div class="ln"><button class="say" data-a="${i}:c" aria-label="Play phrase">▶</button><div><span>${hi(w.ch,w.w)}</span><i>${esc(w.chEn)}</i></div></div>
+ ${c?`<a class="ec" data-clip="${i}" href="${ytl(c.v,c.s)}" target="_blank" rel="noopener"><span class="t">▶ Athina</span><span><b>${hi(c.t,w.w)}</b><i>${esc(c.en)}</i></span></a>`:`<p class="hint">This word doesn’t come up in Athina’s two vlogs. Hear other women say it on YouGlish:</p>`}
+ <div class="yg"><a href="${yg(w.w)}" target="_blank" rel="noopener">More women saying “${esc(w.w)}” ↗</a></div></div>`}).join(""):`<p class="hint">No words match.</p>`;
+ if(ids.length&&!ids.includes(di))di=ids[0];drawDrill("")}
+$("saylist").addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;dStop();const [i,k]=b.dataset.a.split(":");const w=W[+i];k==="w"?play(w.aw,w.w):play(w.ac,w.ch)});
+let di=0,dRun=0;const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function drawDrill(step){const w=W[di];$("d-word").textContent=w.n+". "+w.w+"  ·  "+w.snd;$("d-chunk").textContent=w.ch+" — "+w.chEn;$("d-sent").innerHTML=w.clip?hi(w.clip.t,w.w):"";$("d-step").textContent=step||""}
+function dStop(){dRun++;stopAudio();$("d-play").textContent="Start drill"}
+async function drill(){const me=++dRun;$("d-play").textContent="Stop";const w=W[di];
+ for(const [lab,src,t] of [["Word",w.aw,w.w],["Phrase",w.ac,w.ch]]){if(me!==dRun)return;drawDrill(lab);$("d-stat").textContent="Listen…";await play(src,t);if(me!==dRun)return;$("d-stat").textContent="Din tur! Say it out loud.";await wait(1200+t.length*90)}
+ if(w.clip&&me===dRun){drawDrill("Athina");$("d-stat").textContent="Listen to Athina…";const ok=await playClip(di);if(me!==dRun)return;if(ok){$("d-stat").textContent="Din tur! Copy her line.";await wait(1500+w.clip.t.length*70)}}
+ if(me===dRun){$("d-stat").textContent="Bra! Press Next word, or Start to hear it again.";$("d-play").textContent="Start drill";drawDrill("")}}
+$("d-play").onclick=()=>{$("d-play").textContent==="Stop"?dStop():drill()};
+$("d-next").onclick=()=>{dStop();const ids=sayIdx();if(!ids.length)return;di=ids[(ids.indexOf(di)+1)%ids.length];drawDrill("");drill()};
+$("onlyL").onchange=drawSay;$("q").oninput=drawSay;$("sayUnit").onchange=drawSay;
+
+/* ---------- dialogues ---------- */
+const unitWords=u=>new Set(W.filter(w=>w.unit===u).map(w=>w.w));
+const tokRe=/([\p{L}]+)/gu;
+function markNew(text,u){const set=unitWords(u);return esc(text).replace(tokRe,m=>set.has(m.toLowerCase())?`<mark class="nw">${m}</mark>`:m)}
+const norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu," ").split(/\s+/).filter(Boolean);
+function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]}
+function scoreLine(target,heardAlts){ // best of the recogniser's alternatives; word-level alignment with near-matches
+ let best={s:0,marks:[]};const T=norm(target);
+ for(const h of heardAlts){const H=norm(h);const n=T.length,m=H.length;const dp=Array.from({length:n+1},()=>Array(m+1).fill(0));
+  const sim=(a,b)=>{if(a===b)return 1;const r=1-lev(a,b)/Math.max(a.length,b.length);return r>=.67?.6:0};
+  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)dp[i][j]=Math.max(dp[i-1][j],dp[i][j-1],dp[i-1][j-1]+sim(T[i-1],H[j-1]));
+  const marks=Array(n).fill("miss");let i=n,j=m;while(i>0&&j>0){const s=sim(T[i-1],H[j-1]);if(s>0&&dp[i][j]===dp[i-1][j-1]+s){marks[i-1]=s===1?"ok":"near";i--;j--}else if(dp[i-1][j]>=dp[i][j-1])i--;else j--}
+  const got=dp[n][m],extra=Math.max(0,m-n)*.25;const s=Math.max(0,Math.round(100*(got-extra)/n));if(s>=best.s)best={s,marks,heard:h}}
+ return best}
+function markScored(text,marks){let k=0;return esc(text).replace(tokRe,m=>{const c=marks[k++]||"miss";return `<span class="wd ${c}">${m}</span>`})}
+const grd=s=>s>=90?["Utmärkt!","var(--good)"]:s>=75?["Bra!","var(--good)"]:s>=50?["Okej","var(--warn)"]:["Försök igen","var(--bad)"];
+
+/* recordings kept in this browser (IndexedDB) */
+const idb=new Promise(res=>{try{const r=indexedDB.open("s100-takes",1);r.onupgradeneeded=()=>r.result.createObjectStore("takes",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+async function putTake(t){const db=await idb;if(!db)return false;return new Promise(r=>{const x=db.transaction("takes","readwrite");x.objectStore("takes").put(t);x.oncomplete=()=>r(true);x.onerror=()=>r(false)})}
+async function getTakes(){const db=await idb;if(!db)return[];return new Promise(r=>{const q=db.transaction("takes").objectStore("takes").getAll();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])})}
+async function delTake(id){const db=await idb;if(!db)return;return new Promise(r=>{const x=db.transaction("takes","readwrite");x.objectStore("takes").delete(id);x.oncomplete=r})}
+
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let micStream=null,mode=null,P=null; // P = practice session
+async function getMic(){if(micStream&&micStream.active)return micStream;micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});return micStream}
+
+async function drawDlgList(){
+ const takes=await getTakes();
+ $("dlgbox").innerHTML=`<p class="sub" style="margin-top:0">A short dialogue for every 25 words. Each one mostly uses its own 25 words plus words from earlier units; the unit’s new words are <mark class="nw">highlighted</mark>. Listen first, then say every line yourself.</p>
+ <div class="dlist" style="margin-top:16px">${DL.map(d=>{const u=d.unit,ws=W.filter(w=>w.unit===u),k=ws.filter(w=>st(W.indexOf(w))).length,r=S.dlg[d.id];
+  return `<button class="dcard" data-d="${d.id}"><i>Unit ${u+1} · words ${u*25+1}–${u*25+25}</i><b>${esc(d.title)}</b><i>${esc(d.en)} · ${d.lines.length} lines</i><div class="meter"><i style="width:${k*4}%"></i></div><i>${k}/25 words started${r?` · best score ${r.best}%`:""}</i></button>`}).join("")}</div>
+ ${takes.length?`<h3 style="margin-top:26px">Your saved recordings</h3><div id="takes">${takes.sort((a,b)=>b.ts-a.ts).map(t=>{const d=DL.find(x=>x.id===t.dlg);return `<div class="sw" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 200px">${esc(d?d.title:t.dlg)} · ${t.score}%<small class="hint" style="display:block;font-weight:400">${new Date(t.ts).toLocaleString()}</small></b><button class="say" data-play="${t.id}">▶ Play</button><button class="say" data-dl="${t.id}">Download</button><button class="say" data-del="${t.id}">Delete</button></div>`}).join("")}</div>`:""}`;
+ $("dlgbox").querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>openDlg(b.dataset.d));
+ $("dlgbox").querySelectorAll("[data-play]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.play);if(t)showResult(DL.find(x=>x.id===t.dlg),t.lines.map(l=>({blob:l.blob,s:l.s,marks:l.marks})),true)});
+ $("dlgbox").querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.dl);if(t)downloadTake(t.lines.map(l=>l.blob),t.dlg)});
+ $("dlgbox").querySelectorAll("[data-del]").forEach(b=>b.onclick=async e=>{if(b.dataset.c){await delTake(b.dataset.del);drawDlgList()}else{b.dataset.c=1;b.textContent="Tap again to delete"}});
+}
+let lrun=0;
+function openDlg(id){
+ const d=DL.find(x=>x.id===id);stopAll();
+ $("dlgbox").innerHTML=`<button class="say" id="back">← All dialogues</button>
+ <p class="hint" style="margin:14px 0 0">Unit ${d.unit+1} · ${esc(d.scene)}</p><h2>${esc(d.title)} <span class="hint" style="font-size:18px;font-weight:500">${esc(d.en)}</span></h2>
+ <p class="legend2"><mark class="nw">highlighted</mark> = the 25 words you just learnt in unit ${d.unit+1}</p>
+ <div class="row"><button class="btn pri" id="listen">▶ Listen to the dialogue</button><button class="btn" id="practise">🎙 Practise: say every line</button><label class="chk"><input type="checkbox" id="showEn" checked> English</label></div>
+ <div class="script" id="script">${d.lines.map((l,j)=>`<div class="dl" id="l${j}"><span class="who ${l.sp}">${l.sp}</span><div><div class="sv">${markNew(l.sv,d.unit)}</div><div class="tr">${esc(l.en)}</div></div><button class="say" data-l="${j}" aria-label="Play line">▶</button></div>`).join("")}</div>`;
+ $("back").onclick=()=>{stopAll();drawDlgList()};
+ $("showEn").onchange=e=>document.querySelectorAll("#script .tr").forEach(x=>x.hidden=!e.target.checked);
+ $("script").querySelectorAll("[data-l]").forEach(b=>b.onclick=async()=>{lrun++;const j=+b.dataset.l;cueLine(j);await play(d.lines[j].a,d.lines[j].sv);cueLine(-1)});
+ $("listen").onclick=async()=>{if($("listen").dataset.on){lrun++;stopAudio();$("listen").textContent="▶ Listen to the dialogue";delete $("listen").dataset.on;cueLine(-1);return}
+  const me=++lrun;$("listen").dataset.on=1;$("listen").textContent="■ Stop";
+  for(let j=0;j<d.lines.length;j++){if(me!==lrun)return;cueLine(j);await play(d.lines[j].a,d.lines[j].sv);await wait(350)}
+  if(me===lrun){cueLine(-1);$("listen").textContent="▶ Listen again";delete $("listen").dataset.on}};
+ $("practise").onclick=()=>startPractice(d);
+}
+function cueLine(j){document.querySelectorAll("#script .dl").forEach((x,k)=>x.classList.toggle("cur",k===j));if(j>=0)$("l"+j)?.scrollIntoView({block:"nearest",behavior:"smooth"})}
+function stopAll(){lrun++;stopAudio();stopRec()}
+
+async function startPractice(d){
+ stopAll();
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){practiceBlocked(d,"This browser can’t record audio.");return}
+ try{await getMic()}catch(e){practiceBlocked(d,location.hostname.endsWith("claude.ai")||location.hostname.includes("claudeusercontent")?"Claude pages can’t use the microphone.":"Microphone access was blocked. Allow it in your browser’s address bar, then try again.");return}
+ P={d,j:0,takes:d.lines.map(()=>null)};drawPractice();
+}
+function practiceBlocked(d,why){$("dlgbox").insertAdjacentHTML("afterbegin",`<div class="notice"><b>${esc(why)}</b> ${window.PRACTICE_URL&&location.href.indexOf(window.PRACTICE_URL)!==0?`Open the practice site to record and get scored: <a href="${window.PRACTICE_URL}#dlg" target="_blank" rel="noopener">${window.PRACTICE_URL.replace("https://","")}</a>`:""}</div>`)}
+function drawPractice(){
+ const d=P.d,j=P.j,l=d.lines[j],t=P.takes[j];
+ $("dlgbox").innerHTML=`<button class="say" id="back">← ${esc(d.title)}</button>
+ <div class="qinfo" style="margin-top:14px"><span>Line ${j+1} of ${d.lines.length} · ${l.sp}</span><span>${P.takes.filter(Boolean).length} recorded</span></div>
+ <div class="qbar"><i style="width:${j/d.lines.length*100}%"></i></div>
+ <div class="prac"><span class="who ${l.sp}" style="font-weight:800">${l.sp}</span>
+  <div class="sv" id="psv">${t?markScored(l.sv,t.marks):markNew(l.sv,d.unit)}</div><div class="tr hint">${esc(l.en)}</div>
+  ${t?`<div class="row" style="margin-top:8px;align-items:baseline"><span class="big-score" style="color:${grd(t.s)[1]}">${t.s}%</span><b style="color:${grd(t.s)[1]}">${grd(t.s)[0]}</b></div>${t.heard!=null?`<p class="heard">Heard: “${esc(t.heard)||"nothing"}”</p>`:`<p class="heard">${SR?"":"Scoring needs Chrome, Edge or Safari."}</p>`}`:""}
+  <div class="lvl" aria-hidden="true"><i id="lvl"></i></div>
+  <div class="row"><button class="btn" id="model">▶ Listen</button><button class="btn rec" id="rec">● ${t?"Re-record":"Record"}</button><button class="btn" id="mine" ${t?"":"disabled"}>▶ My take</button></div>
+  <div class="row"><button class="btn sm" id="prev" ${j?"":"disabled"}>← Previous</button><span style="flex:1"></span><button class="btn sm pri" id="nextl" ${t?"":"disabled"}>${j===d.lines.length-1?"Finish ✓":"Next line →"}</button></div>
+  <p class="hint" id="pstat" aria-live="polite">${t?"Happy with it? Go on, or re-record.":"Listen, then press Record and say the line. Recording stops by itself when you pause."}</p></div>
+ <p class="legend2" style="margin-top:12px"><span class="wd ok">said</span><span class="wd near">nearly</span><span class="wd miss">missed</span></p>`;
+ $("back").onclick=()=>{stopAll();openDlg(d.id)};
+ $("model").onclick=()=>play(l.a,l.sv);
+ $("mine").onclick=()=>{if(t)play(URL.createObjectURL(t.blob),"")};
+ $("prev").onclick=()=>{stopAll();P.j--;drawPractice()};
+ $("nextl").onclick=()=>{stopAll();if(j===d.lines.length-1)finishPractice();else{P.j++;drawPractice();setTimeout(()=>$("model")?.click(),250)}};
+ $("rec").onclick=()=>recording?stopRec():record(l.sv);
+}
+let recording=false,rec=null,recog=null,meterRAF=0,silenceT=0;
+function stopRec(){if(rec&&rec.state!=="inactive")rec.stop();try{recog&&recog.stop()}catch(e){}cancelAnimationFrame(meterRAF);clearTimeout(silenceT)}
+async function record(target){
+ stopAudio();let stream;try{stream=await getMic()}catch(e){$("pstat").textContent="Microphone blocked.";return}
+ const chunks=[],alts=[];let heard=null,recDone=false,recogDone=!SR;
+ rec=new MediaRecorder(stream);rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+ const finish=()=>{if(!recDone||!recogDone)return;const blob=new Blob(chunks,{type:rec.mimeType||"audio/webm"});
+  const sc=SR?scoreLine(target,alts.length?alts:[""]):{s:0,marks:norm(target).map(()=>"near"),heard:null};
+  P.takes[P.j]={blob,s:sc.s,marks:sc.marks,heard:SR?(sc.heard??""):null};recording=false;drawPractice();setTimeout(()=>play(URL.createObjectURL(blob),""),150)};
+ rec.onstop=()=>{recDone=true;finish()};
+ if(SR){recog=new SR();recog.lang="sv-SE";recog.interimResults=false;recog.maxAlternatives=5;recog.continuous=false;
+  recog.onresult=e=>{for(const r of e.results){for(let k=0;k<r.length;k++)alts.push(r[k].transcript)}};
+  recog.onend=()=>{recogDone=true;if(rec.state!=="inactive")rec.stop();finish()};recog.onerror=()=>{};try{recog.start()}catch(e){recogDone=true}}
+ rec.start();recording=true;$("rec").textContent="■ Stop";$("pstat").textContent="Recording… say the line.";
+ // level meter + auto stop after silence
+ try{const ac=new (window.AudioContext||window.webkitAudioContext)(),src=ac.createMediaStreamSource(stream),an=ac.createAnalyser();an.fftSize=512;src.connect(an);const buf=new Uint8Array(an.fftSize);let spoke=false,quiet=0,t0=performance.now();
+  const tick=()=>{an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));const lv=Math.min(1,m/60);const el=$("lvl");if(el)el.style.width=(lv*100)+"%";
+   if(lv>.15){spoke=true;quiet=0}else if(spoke)quiet+=16;if((spoke&&quiet>1400)||performance.now()-t0>15000){stopRec();ac.close();return}meterRAF=requestAnimationFrame(tick)};tick()}catch(e){silenceT=setTimeout(stopRec,8000)}
+}
+function finishPractice(){const d=P.d,lines=P.takes;const total=Math.round(lines.reduce((a,t)=>a+(t?t.s:0),0)/lines.length);
+ const r=S.dlg[d.id]||{best:0,n:0};r.best=Math.max(r.best,total);r.last=total;r.n++;S.dlg[d.id]=r;save();
+ showResult(d,lines,false,total)}
+async function showResult(d,lines,saved,total){
+ total=total??Math.round(lines.reduce((a,t)=>a+(t?t.s:0),0)/lines.length);
+ $("dlgbox").innerHTML=`<button class="say" id="back">← All dialogues</button>
+ <h2 style="margin-top:14px">${esc(d.title)}: your version</h2>
+ <div class="row" style="align-items:baseline"><span class="big-score" style="color:${grd(total)[1]}">${total}%</span><b style="color:${grd(total)[1]}">${grd(total)[0]}</b><span class="hint">total score${S.dlg[d.id]?` · best ${S.dlg[d.id].best}%`:""}</span></div>
+ <div class="row"><button class="btn pri" id="playall">▶ Play my whole dialogue</button>${saved?"":`<button class="btn" id="savet">Save this recording</button>`}<button class="btn" id="dlt">Download (.wav)</button><button class="btn" id="again">Try again</button></div>
+ <p class="hint" id="rstat" aria-live="polite"></p>
+ <div class="script" id="script">${d.lines.map((l,j)=>{const t=lines[j];return `<div class="dl" id="l${j}"><span class="who ${l.sp}">${l.sp}</span><div><div class="sv">${t?markScored(l.sv,t.marks||[]):esc(l.sv)}</div><div class="tr">${esc(l.en)}</div></div><span class="sc" style="color:${t?grd(t.s)[1]:"var(--mute)"}">${t?t.s+"%":"–"}</span></div>`}).join("")}</div>`;
+ $("back").onclick=()=>{stopAll();drawDlgList()};$("again").onclick=()=>startPractice(d);
+ $("playall").onclick=async()=>{const me=++lrun;for(let j=0;j<lines.length;j++){if(me!==lrun)return;if(!lines[j])continue;cueLine(j);await play(URL.createObjectURL(lines[j].blob),"");await wait(250)}if(me===lrun)cueLine(-1)};
+ $("dlt").onclick=()=>downloadTake(lines.filter(Boolean).map(t=>t.blob),d.id);
+ const sv=$("savet");if(sv)sv.onclick=async()=>{const ok=await putTake({id:d.id+"-"+now(),dlg:d.id,ts:now(),score:total,lines:lines.map(t=>t?{blob:t.blob,s:t.s,marks:t.marks}:{blob:new Blob(),s:0,marks:[]})});$("rstat").textContent=ok?"Saved in this browser. Find it under Dialogues → Your saved recordings.":"Couldn’t save in this browser; use Download instead.";if(ok)sv.disabled=true};
+}
+async function downloadTake(blobs,name){
+ try{const ac=new (window.AudioContext||window.webkitAudioContext)();const bufs=[];for(const b of blobs){if(!b.size)continue;bufs.push(await ac.decodeAudioData(await b.arrayBuffer()))}
+  const sr=bufs[0]?.sampleRate||44100,gap=Math.round(sr*.4),len=bufs.reduce((a,b)=>a+b.length+gap,0);const out=new Float32Array(len);let o=0;for(const b of bufs){out.set(b.getChannelData(0),o);o+=b.length+gap}
+  const dv=new DataView(new ArrayBuffer(44+len*2));const ws=(p,s)=>{for(let i=0;i<s.length;i++)dv.setUint8(p+i,s.charCodeAt(i))};ws(0,"RIFF");dv.setUint32(4,36+len*2,true);ws(8,"WAVE");ws(12,"fmt ");dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,sr,true);dv.setUint32(28,sr*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);ws(36,"data");dv.setUint32(40,len*2,true);
+  for(let i=0;i<len;i++)dv.setInt16(44+i*2,Math.max(-1,Math.min(1,out[i]))*32767,true);
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([dv],{type:"audio/wav"}));a.download="my-dialogue-"+name+".wav";document.body.appendChild(a);a.click();a.remove()}catch(e){const s=$("rstat");if(s)s.textContent="Download isn’t available here."}}
+
+/* ---------- list + backup ---------- */
+function drawList(){const f=$("lf").value;let html="";
+ W.forEach((w,i)=>{const s=st(i),k=status(i);if(f==="due"?!isDue(i):(f!=="all"&&k!==f))return;
+  if(i%25===0&&f==="all")html+=`<tr><td class="ut" colspan="5">Unit ${w.unit+1} · ${esc(DL[w.unit].title)}</td></tr>`;
+  html+=`<tr><td class="n">${w.n}</td><td class="w">${esc(w.w)}</td><td>${esc(w.en)}<small>${(POS[w.pos]||["",""])[0]}</small></td><td><span class="dot" style="background:${ST[k][1]};display:inline-block"></span> ${ST[k][0]}</td><td>${s?(isDue(i)?"now":ivl(s)):"–"}</td></tr>`});
+ $("tbody").innerHTML=html||`<tr><td colspan="5" class="hint">No words here yet.</td></tr>`}
+$("lf").onchange=drawList;
+$("bkcopy").onclick=async()=>{try{await navigator.clipboard.writeText($("bk").value);$("bkcopy").textContent="Copied"}catch(e){$("bk").select()}};
+$("bkload").onclick=()=>{$("bk").readOnly=false;if(!$("bkload").dataset.c){$("bk").value="";$("bk").focus();$("bkload").dataset.c=1;$("bkload").textContent="Load this code";return}
+ try{const x=JSON.parse(decodeURIComponent(escape(atob($("bk").value.trim()))));if(x.v!==1)throw 0;S=x;save();renderAll();$("bkload").textContent="Loaded ✓"}catch(e){$("bkload").textContent="That code didn’t work"}delete $("bkload").dataset.c;$("bk").readOnly=true};
+$("reset").onclick=e=>{const b=e.currentTarget;if(b.dataset.c){S={v:1,words:{},daily:{d:"",n:0},dlg:{},perDay:S.perDay,t:0};save();renderAll();b.textContent="Reset all progress";delete b.dataset.c}else{b.dataset.c=1;b.textContent="Tap again to erase everything"}};
+
+/* ---------- tabs ---------- */
+function tab(name){document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===name));
+ ["learn","quiz","say","dlg","list"].forEach(n=>$("v-"+n).hidden=n!==name);if(name!=="say")dStop();if(name!=="dlg")stopAll();
+ if(name==="quiz")startQuiz();if(name==="say")drawSay();if(name==="dlg")drawDlgList();if(name==="learn")pickCard();if(name==="list")drawList();
+ try{history.replaceState(null,"","#"+name)}catch(e){}}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.v));
+function renderAll(){drawStats();drawList();if(!$("v-learn").hidden)pickCard()}
+drawStats();drawList();$("bk").value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+const h=location.hash.slice(1);tab(["learn","quiz","say","dlg","list"].includes(h)?h:"learn");
+setInterval(()=>{drawStats();if(!$("v-learn").hidden&&cur<0)pickCard()},60000);
+}

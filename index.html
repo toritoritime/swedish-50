@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Top 100 Swedish Words</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: brisk, friendly study tool, sister to the German 25 page.
+   IDEA: a Leitner-style card box on ruled index cards, in Swedish blue and yellow.
+   PICTURE: one big ruled index card that flips; a four-state progress strip (new, learning, learnt, mastered).
+   COLOUR and TYPE: white ground, ink black, Swedish blue lead, yellow accent; Barlow.
+   LAYOUT: title + progress strip, tabs for Learn / Quiz / Say it / Dialogues / All 100. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#10151b);--ink:light-dark(#131820,#eceae6);--mute:light-dark(#5a6470,#a2abb6);
+ --card:light-dark(#fffefb,#1a2029);--rule:light-dark(#cfe0f2,#283a4e);--margin:light-dark(#f2c94c,#8a6d12);
+ --blue:light-dark(#005b99,#7fb8ec);--blue-bg:#006aa7;--yel:#fecc00;
+ --line:light-dark(#e2e4e7,#2a313b);--soft:light-dark(#f3f5f7,#171d25);--good:light-dark(#1f7a44,#5fd08f);--bad:light-dark(#b3261e,#ff7a70);--warn:light-dark(#9a6700,#f2c94c);
+ --new:light-dark(#9aa3ad,#5b6571);--lrn:light-dark(#e59b00,#f2b632);--lnt:light-dark(#2f7fd1,#6fb0f0);--mst:light-dark(#1f7a44,#5fd08f);
+ --hl:light-dark(#ffe066,#7a6300);--hl2:light-dark(#d6ebff,#1f3d5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:880px;margin:0 auto;padding:clamp(20px,4vw,44px) max(5vw,16px) 120px}
+h1{font:800 clamp(32px,6vw,48px)/1.05 Barlow,sans-serif;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1 span{color:var(--blue)}
+h2{font:800 clamp(26px,5vw,34px)/1.1 Barlow,sans-serif;margin:0 0 6px}
+.sub{color:var(--mute);margin:8px 0 0;max-width:64ch}
+.strip{display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--soft);margin:20px 0 8px;box-shadow:inset 0 0 0 1px var(--line)}
+.strip i{display:block;height:100%;transition:width .4s}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:6px}
+.st{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px 6px 6px;text-align:center}
+.st b{display:block;font:700 24px/1 "Barlow Condensed",sans-serif}
+.st small{font-size:13px;color:var(--mute);display:flex;gap:5px;align-items:center;justify-content:center}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+.saved{font-size:13px;color:var(--mute);margin:0 0 16px;min-height:20px}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--ink);margin-bottom:22px;flex-wrap:wrap}
+.tabs button{font:600 16px Barlow,sans-serif;background:none;border:0;color:var(--mute);padding:10px 14px;min-height:44px;cursor:pointer;border-radius:6px 6px 0 0}
+.tabs button[aria-selected=true]{background:var(--blue-bg);color:#fff;box-shadow:inset 0 -4px 0 var(--yel)}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.view[hidden]{display:none}
+.row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center}
+.btn{font:700 16px Barlow,sans-serif;min-height:48px;padding:0 16px;border-radius:8px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;flex:1 1 120px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.pri{background:var(--blue-bg);border-color:var(--blue-bg);color:#fff}
+.btn.rec{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.sm{flex:0 0 auto;min-height:44px;font-size:15px}
+.btn:disabled{opacity:.4;cursor:default}
+.g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
+.g button{font:700 16px Barlow,sans-serif;min-height:56px;border-radius:8px;border:2px solid;background:var(--bg);cursor:pointer;line-height:1.1}
+.g button small{display:block;font:500 13px Barlow,sans-serif;opacity:.85}
+.g .q0{border-color:var(--bad);color:var(--bad)}.g .q1{border-color:var(--warn);color:var(--warn)}.g .q2{border-color:var(--good);color:var(--good)}.g .q3{border-color:var(--blue);color:var(--blue)}
+.g button:disabled{opacity:.35;cursor:default}
+.say{background:none;border:1px solid var(--line);border-radius:99px;color:var(--ink);min-height:44px;min-width:44px;padding:0 12px;font:600 14px Barlow,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.say:disabled{opacity:.4}
+select{font:600 15px Barlow,sans-serif;min-height:44px;border-radius:8px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px}
+/* card */
+.qinfo{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-bottom:10px}
+.stage{perspective:1400px}
+.card{position:relative;height:clamp(300px,46vh,360px);transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.3,1);cursor:pointer;border:0;padding:0;background:none;width:100%;font:inherit;color:inherit;text-align:left}
+.card.flip{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;border-radius:10px;background:var(--card);
+ background-image:linear-gradient(90deg,transparent 46px,var(--margin) 46px,var(--margin) 48px,transparent 48px),repeating-linear-gradient(var(--card) 0 31px,var(--rule) 31px 32px);
+ background-position:0 0,0 54px;box-shadow:0 1px 0 var(--line),0 14px 30px -12px rgba(0,0,0,.28),0 0 0 1px var(--line);
+ padding:20px 22px 20px 66px;display:flex;flex-direction:column}
+.back{transform:rotateY(180deg)}
+.top{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mute);align-items:center}
+.pill{font-weight:700;padding:2px 8px;border-radius:99px;color:#fff;font-size:13px}
+.big{font:800 clamp(52px,12vw,84px)/1.02 Barlow,sans-serif;margin:auto 0 0;word-break:break-word}
+.snd{font:600 18px Barlow,sans-serif;color:var(--blue);margin:2px 0 auto}
+.hint{font-size:14px;color:var(--mute)}
+.en{font:700 clamp(28px,6vw,40px)/1.1 Barlow,sans-serif;margin:12px 0 4px}
+.note{color:var(--mute);font-size:15px;margin:0 0 10px}
+.ex{margin-top:auto;border-top:1px dashed var(--line);padding-top:10px}
+.ex b{font-weight:600;font-size:18px;display:block}.ex i{color:var(--mute);font-size:15px}
+.empty{background:var(--soft);border-radius:10px;padding:26px 22px;text-align:center}
+.empty b{font:800 28px Barlow,sans-serif;display:block}
+/* quiz */
+.qbar{height:6px;background:var(--soft);border-radius:9px;margin:8px 0 22px;overflow:hidden}
+.qbar i{display:block;height:100%;background:var(--yel);transition:width .3s}
+.qword{font:800 clamp(38px,8vw,60px)/1.05 Barlow,sans-serif;margin:0 0 4px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{font:600 18px Barlow,sans-serif;min-height:60px;text-align:left;padding:10px 16px;border-radius:8px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.opt.ok{border-color:var(--good);background:color-mix(in srgb,var(--good) 14%,var(--card))}
+.opt.no{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--card))}
+.fb{min-height:28px;margin:14px 0 0;font-weight:600}
+.score{font:800 clamp(56px,12vw,96px)/1 Barlow,sans-serif;margin:0}
+/* say it */
+.drill{background:var(--card);border-radius:10px;box-shadow:0 0 0 1px var(--line),0 14px 30px -14px rgba(0,0,0,.25);padding:18px 20px;margin:0 0 18px;border-top:6px solid var(--yel)}
+.d-word{font:800 clamp(34px,7vw,52px)/1.05 Barlow,sans-serif;margin:6px 0 2px}
+.d-chunk{font:700 22px/1.2 Barlow,sans-serif;color:var(--blue);margin:0}
+.d-sent{font-size:18px;margin:6px 0 4px}
+.on{background:var(--hl2);border-radius:4px;padding:0 3px}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--blue-bg)}
+.srch{width:100%;font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:8px;border:2px solid var(--line);background:var(--card);color:var(--ink);margin:12px 0}
+.sw{border-top:1px solid var(--line);padding:14px 0}
+.sw h3{font:700 22px/1.2 Barlow,sans-serif;margin:0;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.sw h3 small{font:400 14px Barlow,sans-serif;color:var(--mute)}
+.ln{display:flex;gap:10px;align-items:center;margin:8px 0}
+.ln .say{flex:none}.ln span{font-size:17px}.ln i{color:var(--mute);font-size:14px;display:block}
+.ec{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:8px;background:var(--soft);border:1px solid var(--line);color:var(--ink);text-decoration:none;min-height:44px;margin:8px 0}
+.ec:hover{border-color:var(--blue)}
+.ec .t{flex:none;font-weight:700;color:var(--blue);white-space:nowrap}
+.ec b{display:block;font-weight:600;font-size:16px}.ec i{display:block;color:var(--mute);font-size:14px}
+.yg a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:99px;border:2px solid var(--blue);color:var(--blue);font-weight:700;text-decoration:none;font-size:15px}
+/* dialogues */
+.dlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dcard{border:2px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--card);text-align:left;font:inherit;color:inherit;cursor:pointer}
+.dcard:hover{border-color:var(--blue)}
+.dcard b{font:800 22px Barlow,sans-serif;display:block}.dcard i{color:var(--mute);font-size:14px;display:block}
+.meter{height:6px;background:var(--soft);border-radius:9px;margin:8px 0 4px;overflow:hidden}.meter i{display:block;height:100%;background:var(--mst)}
+.script{display:grid;gap:8px;margin:14px 0}
+.dl{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.dl.cur{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue)}
+.dl .who{font-weight:800;font-size:14px;padding-top:3px}.dl .who.Maja{color:var(--blue)}.dl .who.Sara{color:#c2410c}
+.dl .sv{font-size:19px;font-weight:600;line-height:1.35}.dl .tr{font-size:14px;color:var(--mute)}
+.dl .sc{font:800 18px "Barlow Condensed",sans-serif;white-space:nowrap}
+mark.nw{background:var(--hl);color:inherit;border-radius:4px;padding:0 3px;box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--yel) 70%,#000)}
+.legend2{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.prac{background:var(--card);border-radius:12px;box-shadow:0 0 0 1px var(--line),0 14px 30px -14px rgba(0,0,0,.25);padding:18px 20px;border-top:6px solid var(--blue-bg)}
+.prac .sv{font:700 clamp(22px,4.5vw,30px)/1.3 Barlow,sans-serif;margin:8px 0 2px}
+.wd{border-radius:4px;padding:0 2px}.wd.ok{background:color-mix(in srgb,var(--good) 22%,transparent)}.wd.near{background:color-mix(in srgb,var(--warn) 25%,transparent)}.wd.miss{background:color-mix(in srgb,var(--bad) 20%,transparent);text-decoration:underline wavy var(--bad)}
+.big-score{font:800 clamp(48px,10vw,80px)/1 Barlow,sans-serif}
+.heard{font-size:14px;color:var(--mute);margin:4px 0}
+.lvl{height:8px;background:var(--soft);border-radius:9px;overflow:hidden;margin-top:8px}.lvl i{display:block;height:100%;width:0;background:var(--bad);transition:width .08s}
+.notice{border-left:4px solid var(--yel);background:var(--soft);padding:10px 14px;border-radius:6px;font-size:15px;margin:12px 0}
+/* list */
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink);padding:8px 6px}
+td{border-bottom:1px solid var(--line);padding:9px 6px;vertical-align:top}
+td.n{text-align:right;color:var(--mute);width:2.6em;font-variant-numeric:tabular-nums}
+td.w{font-weight:700;font-size:18px;white-space:nowrap}
+td small{display:block;color:var(--mute)}
+.ut{font:800 18px Barlow,sans-serif;background:var(--soft)}
+.foot{font-size:13px;color:var(--mute);margin-top:26px}
+.backup{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+textarea{width:100%;min-height:80px;font:13px ui-monospace,monospace;border-radius:8px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:8px}
+/* video dock */
+.dock{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:12px;width:min(420px,calc(100vw - 24px));background:var(--card);border-radius:12px;box-shadow:0 0 0 1px var(--line),0 18px 40px -10px rgba(0,0,0,.45);padding:10px;z-index:20;border-top:5px solid var(--yel)}
+.dock[hidden]{display:none}.dhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:15px}
+.pv{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}.pv iframe,.pv>div{position:absolute;inset:0;width:100%;height:100%}
+.drow{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+@media(max-width:600px){.opts,.dlist{grid-template-columns:minmax(0,1fr)}.g{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .face{padding-left:58px;background-image:linear-gradient(90deg,transparent 38px,var(--margin) 38px,var(--margin) 40px,transparent 40px),repeating-linear-gradient(var(--card) 0 31px,var(--rule) 31px 32px)}
+ .dl{grid-template-columns:minmax(0,1fr) auto}.dl .who{grid-column:1/-1;padding:0}
+ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start;width:auto}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--mute);font-weight:400;font-size:13px}.stack td:empty{display:none}.stack td.ut{padding-inline-start:0}.stack td.ut::before{content:none}
+ .dock{left:12px;right:12px;width:auto}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0]?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+ <h1>The 100 most used <span>Swedish</span> words</h1>
+ <p class="sub">Learn them with spaced repetition, hear Athina, a young Stockholm vlogger, use them in real life, then act out four short dialogues: listen, record yourself line by line, and get scored.</p>
+
+ <div class="strip" id="strip" aria-hidden="true"></div>
+ <div class="stats" id="stats"></div>
+ <p class="saved" id="saved" aria-live="polite"></p>
+
+ <div class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-v="learn">Learn</button>
+  <button role="tab" aria-selected="false" data-v="quiz">Quiz</button>
+  <button role="tab" aria-selected="false" data-v="say">Say it</button>
+  <button role="tab" aria-selected="false" data-v="dlg">Dialogues</button>
+  <button role="tab" aria-selected="false" data-v="list">All 100</button>
+ </div>
+
+ <section class="view" id="v-learn">
+  <div class="qinfo"><span id="qcount"></span><label>New words a day <select id="perday"><option>5</option><option selected>10</option><option>15</option><option>25</option></select></label></div>
+  <div id="learnbox"></div>
+ </section>
+
+ <section class="view" id="v-quiz" hidden></section>
+
+ <section class="view" id="v-say" hidden>
+  <div class="drill">
+   <div class="top"><span>Shadowing drill</span><span id="d-step"></span></div>
+   <p class="d-word" id="d-word"></p>
+   <p class="d-chunk" id="d-chunk"></p>
+   <p class="d-sent" id="d-sent"></p>
+   <p class="hint" id="d-stat" aria-live="polite">Press Start: the word, the phrase, then Athina saying it in her vlog, with a pause after each to repeat out loud.</p>
+   <div class="row"><button class="btn pri" id="d-play">Start drill</button><button class="btn" id="d-next">Next word</button></div>
+  </div>
+  <div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="onlyL"> Only words I’ve started</label>
+   <select id="sayUnit" aria-label="Unit"><option value="-1">All units</option><option value="0">Unit 1 · words 1–25</option><option value="1">Unit 2 · 26–50</option><option value="2">Unit 3 · 51–75</option><option value="3">Unit 4 · 76–100</option></select></div>
+  <input class="srch" id="q" type="search" placeholder="Find a word, e.g. skulle" aria-label="Find a word">
+  <div id="saylist"></div>
+ </section>
+
+ <section class="view" id="v-dlg" hidden><div id="dlgbox"></div></section>
+
+ <section class="view" id="v-list" hidden>
+  <div class="row" style="margin-top:0"><select id="lf" aria-label="Filter"><option value="all">All words</option><option value="new">New</option><option value="lrn">Learning</option><option value="lnt">Learnt</option><option value="mst">Mastered</option><option value="due">Due now</option></select></div>
+  <table class="stack" style="margin-top:12px"><thead><tr><th>#</th><th>Swedish</th><th>English</th><th>Status</th><th>Next review</th></tr></thead><tbody id="tbody"></tbody></table>
+  <h3 style="margin-top:28px">Back up your progress</h3>
+  <p class="hint">Progress saves automatically. To move it to another browser or device, copy this code and paste it there.</p>
+  <textarea id="bk" aria-label="Progress code" readonly></textarea>
+  <div class="backup"><button class="btn sm" id="bkcopy">Copy code</button><button class="btn sm" id="bkload">Load pasted code</button><button class="btn sm" id="reset">Reset all progress</button></div>
+ </section>
+
+ <div class="dock" id="dock" hidden><div class="dhead"><b id="dtitle">Athina</b><button class="say" id="dclose" aria-label="Close video">✕</button></div><div class="pv"><div id="ytp"></div></div><div class="drow"><button class="say" id="dagain">↺ Again</button><button class="say" id="dslow">Slow 0.75×</button><a class="say" id="dyt" href="#" target="_blank" rel="noopener">YouTube ↗</a></div></div>
+
+ <p class="foot" id="foot">Word order: the 8 Sidor frequency list (easy-Swedish news, MayADevBe on GitHub) cross-checked against OpenSubtitles spoken-Swedish counts (hermitdave/FrequencyWords). Each word is ranked by the geometric mean of its two ranks; words only common in news (internet, Sverige, corona…) and the site’s “Lyssna” button drop out. “Sounds like” is a rough guide to everyday Stockholm speech. Word, phrase and dialogue audio: ElevenLabs (voices Olivia and Elin). Athina’s clips: her two Swedish-speaking vlogs, cut on her own Swedish caption timings and played through YouTube’s embedded player; English translations are mine. Pronunciation scores compare what speech recognition hears with the line’s words, so they measure clarity rather than accent.</p>
+</div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
