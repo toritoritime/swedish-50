@@ -95,7 +95,7 @@ function playClip(i,rate){
   if(yt&&ytReady)go();else if(!yt){yt=new YT.Player("ytp",{playerVars:{playsinline:1,rel:0,cc_load_policy:1,cc_lang_pref:"sv",hl:"sv"},events:{onReady:()=>{ytReady=true;go()}}})}
   setTimeout(()=>{if(clipDone===res)done()},(c.e-c.s)*1000/(rate||1)+8000)});
 }
-document.addEventListener("click",e=>{const a=e.target.closest("[data-clip]");if(!a)return;e.preventDefault();dStop();stopAudio();openHear(+a.dataset.clip)});
+document.addEventListener("click",e=>{const a=e.target.closest("[data-clip]");if(!a)return;if(!(ytOk&&window.YT&&YT.Player))return;e.preventDefault();dStop();stopAudio();openHear(+a.dataset.clip)});
 $("dclose").onclick=()=>{try{yt.stopVideo()}catch(e){}$("dock").hidden=true};
 $("dagain").onclick=()=>{if(lastClip>=0)playClip(lastClip,1)};$("dslow").onclick=()=>{if(lastClip>=0)playClip(lastClip,.75)};
 
@@ -112,14 +112,22 @@ function hShow(){const L=hList();if(!L.length)return;if(!L.includes(HS.i))HS.i=L
  $("hsv").innerHTML=bold(c.t,w.w);$("htr").textContent=c.en;$("htr").hidden=!HS.tr;$("shadowMsg").textContent="";
  const yt0=ytOk&&window.YT&&YT.Player;$("miss").hidden=!!yt0;
  if(!yt0&&!ytFail)$("miss").innerHTML="<div>Loading the player…</div>";else if(!yt0)$("miss").innerHTML=`<div>Claude pages can’t play videos inside them.<br><a href="${ytl(c.v,c.s)}" target="_blank" rel="noopener">Watch this line on YouTube ↗</a>${window.PRACTICE_URL&&location.href.indexOf(window.PRACTICE_URL)!==0?`<br>or open the <a href="${window.PRACTICE_URL}#hear" target="_blank" rel="noopener">practice site</a>, where clips play here.`:""}</div>`;
+ if(yt0){if(!hp)hEnsure(c);else if(hpReady&&!/Stop/.test($("pPlay").textContent)){try{hp.cueVideoById({videoId:VID[c.v][0],startSeconds:Math.max(0,c.s-.15)})}catch(e){}}}
  try{history.replaceState(null,"","#hear")}catch(e){}}
 function noCC(){const f=()=>{try{hp.setOption("captions","track",{});hp.unloadModule("captions");hp.unloadModule("cc")}catch(x){}};f();setTimeout(f,250);setTimeout(f,900)}
 function hStop(){HS.run++;clearInterval(hpPoll);try{hp&&hp.pauseVideo()}catch(e){}$("pPlay").textContent="▶ Play"}
-function hSeg(c){return new Promise(res=>{const me=HS.run,end=c.e+.2;const go=()=>{try{hp.setPlaybackRate(HS.rate)}catch(e){}hp.loadVideoById({videoId:VID[c.v][0],startSeconds:Math.max(0,c.s-.15)});clearInterval(hpPoll);
-  const t0=performance.now();hpPoll=setInterval(()=>{let t=0;try{t=hp.getCurrentTime()}catch(e){}if(me!==HS.run){clearInterval(hpPoll);return res(false)}
-   if(t>=end||performance.now()-t0>(c.e-c.s)/HS.rate*1000+9000){clearInterval(hpPoll);try{hp.pauseVideo()}catch(e){}res(true)}},40)};
-  if(hp&&hpReady)go();else if(!hp){hp=new YT.Player("hyt",{playerVars:{playsinline:1,rel:0,controls:0,disablekb:1,cc_load_policy:0,iv_load_policy:3,modestbranding:1,fs:0},events:{onReady:()=>{hpReady=true;go()},onStateChange:e=>{if(e.data===1||e.data===3)noCC()}}})}else setTimeout(()=>hpReady?go():res(false),1500)})}
-async function hPlay(){if(!(ytOk&&window.YT&&YT.Player)){window.open(ytl(W[HS.i].clip.v,W[HS.i].clip.s),"_blank");return}
+let hpPending=null;
+function hEnsure(c){if(hp||!(ytOk&&window.YT&&YT.Player))return;
+ hp=new YT.Player("hyt",{videoId:VID[c.v][0],playerVars:{playsinline:1,rel:0,controls:0,disablekb:1,cc_load_policy:0,iv_load_policy:3,modestbranding:1,fs:0,start:Math.floor(c.s)},
+  events:{onReady:()=>{hpReady=true;if(hpPending){const f=hpPending;hpPending=null;f()}},onStateChange:e=>{if(e.data===1||e.data===3){noCC();$("shadowMsg").textContent===TAP&&($("shadowMsg").textContent="")}}}})}
+const TAP="If the video doesn’t start, tap it once to allow playback.";
+function hSeg(c){return new Promise(res=>{const me=HS.run,end=c.e+.2;
+ const go=()=>{try{hp.setPlaybackRate(HS.rate)}catch(e){}hp.loadVideoById({videoId:VID[c.v][0],startSeconds:Math.max(0,c.s-.15)});clearInterval(hpPoll);
+  setTimeout(()=>{try{const st=hp.getPlayerState();if(me===HS.run&&st!==1&&st!==3)$("shadowMsg").textContent=TAP}catch(e){}},1800);
+  const t0=performance.now();let started=false;hpPoll=setInterval(()=>{let t=0,st=-1;try{t=hp.getCurrentTime();st=hp.getPlayerState()}catch(e){}if(me!==HS.run){clearInterval(hpPoll);return res(false)}
+   if(st===1)started=true;if(t>=end||(!started&&performance.now()-t0>30000)||(started&&performance.now()-t0>(c.e-c.s)/HS.rate*1000+15000)){clearInterval(hpPoll);try{hp.pauseVideo()}catch(e){}res(true)}},40)};
+ hEnsure(c);if(hp&&hpReady)go();else hpPending=go})}
+async function hPlay(){if(!(ytOk&&window.YT&&YT.Player)){const a=$("miss").querySelector("a");if(a)a.click();return}
  stopAudio();dStop();const me=++HS.run;$("pPlay").textContent="■ Stop";const c=W[HS.i].clip;
  do{const ok=await hSeg(c);if(!ok||me!==HS.run)return;
   if(HS.shadow){$("shadowMsg").textContent="Din tur! Say it now…";await wait(((c.e-c.s)/HS.rate)*1000+900);if(me!==HS.run)return;$("shadowMsg").textContent="";const ok2=await hSeg(c);if(!ok2||me!==HS.run)return}
