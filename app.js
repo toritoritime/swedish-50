@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const MIN=60e3,DAY=864e5,now=()=>Date.now(),today=()=>new Date().toISOString().slice(0,10);
-const POS={conj:["Conjunction","#b3261e"],prep:["Preposition","#7c3aed"],pron:["Pronoun","#0f766e"],art:["Article","#005b99"],verb:["Verb","#c2410c"],adv:["Adverb","#6b7280"],inf:["Infinitive marker","#9a7b00"],adj:["Adjective","#be185d"],noun:["Noun","#4d7c0f"],num:["Number","#0e7490"]};
+const POS={conj:["Conjunction","#9a5b4a"],prep:["Preposition","#7d6a8a"],pron:["Pronoun","#5f7a6a"],art:["Article","#6e4b3a"],verb:["Verb","#a0703c"],adv:["Adverb","#7d7a74"],inf:["Infinitive marker","#8f7a4e"],adj:["Adjective","#9a6b7a"],noun:["Noun","#6b7a4e"],num:["Number","#5b7480"]};
 const ST={new:["New","var(--new)"],lrn:["Learning","var(--lrn)"],lnt:["Learnt","var(--lnt)"],mst:["Mastered","var(--mst)"]};
 
 /* ---------- storage: this browser always; the artifact's own database when the page runs on Claude ---------- */
@@ -35,9 +35,11 @@ function grade(i,q){S.words[W[i].w]=next(st(i),q);if(!wasSeen[i]){wasSeen[i]=1}s
 const wasSeen={};
 
 function drawStats(){
- const c={new:0,lrn:0,lnt:0,mst:0};W.forEach((_,i)=>c[status(i)]++);const due=W.filter((_,i)=>isDue(i)).length;
- $("strip").innerHTML=["mst","lnt","lrn","new"].map(k=>`<i style="width:${c[k]}%;background:${ST[k][1]}" title="${ST[k][0]} ${c[k]}"></i>`).join("");
- $("stats").innerHTML=["new","lrn","lnt","mst"].map(k=>`<div class="st"><b>${c[k]}</b><small><span class="dot" style="background:${ST[k][1]}"></span>${ST[k][0]}</small></div>`).join("")+`<div class="st"><b>${due}</b><small>Due now</small></div>`;
+ const c={new:0,lrn:0,lnt:0,mst:0};W.forEach((_,i)=>c[status(i)]++);const due=W.filter((_,i)=>isDue(i)).length;const studied=100-c.new;
+ if(S.daily.d!==today())S.daily={d:today(),n:0};const td=Math.min(100,Math.round(S.daily.n/S.perDay*100));
+ const row=(lab,p,txt)=>`<div class="bar"><div class="b" role="img" aria-label="${lab} ${txt}"><i style="width:${p}%"></i></div><span>${lab}: ${txt}</span></div>`;
+ $("bars").innerHTML=row("Studied",studied,studied+"%")+row("Learnt",c.lnt+c.mst,(c.lnt+c.mst)+"%")+row("Mastered",c.mst,c.mst+"%")+row("Today",td,`${Math.min(S.daily.n,S.perDay)}/${S.perDay} new`)+`<div class="hint" style="font:400 13px var(--sans);margin-top:2px">${c.lrn} learning · ${due} due now</div>`;
+ $("strip").innerHTML="";$("stats").innerHTML="";
 }
 
 /* ---------- learn (cards) ---------- */
