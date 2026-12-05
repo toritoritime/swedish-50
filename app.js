@@ -87,9 +87,12 @@ function playClip(i,rate){
  const c=W[i].clip;if(!c)return Promise.resolve(false);lastClip=i;
  if(!ytOk||!window.YT||!YT.Player)return Promise.resolve(false);
  stopAudio();$("dock").hidden=false;$("dtitle").textContent="Athina: “"+c.t+"”";$("dyt").href=ytl(c.v,c.s);
- return new Promise(res=>{clipDone=res;const go=()=>{try{yt.setPlaybackRate(rate||1)}catch(e){}yt.loadVideoById({videoId:VID[c.v][0],startSeconds:Math.max(0,c.s-.15),endSeconds:c.e+.25})};
-  if(yt&&ytReady)go();else if(!yt){yt=new YT.Player("ytp",{playerVars:{playsinline:1,rel:0,cc_load_policy:1,cc_lang_pref:"sv",hl:"sv"},events:{onReady:()=>{ytReady=true;go()},onStateChange:e=>{if(e.data===0&&clipDone){const f=clipDone;clipDone=null;f(true)}}}})}
-  setTimeout(()=>{if(clipDone===res){clipDone=null;res(true)}},(c.e-c.s)*1000/(rate||1)+6000)});
+ return new Promise(res=>{clipDone=res;let poll=0;const end=c.e+.2;
+  const done=()=>{clearInterval(poll);try{yt.pauseVideo()}catch(e){}if(clipDone===res){clipDone=null;res(true)}};
+  const watch=()=>{clearInterval(poll);poll=setInterval(()=>{try{if(yt.getCurrentTime()>=end)done()}catch(e){}},40)};
+  const go=()=>{try{yt.setPlaybackRate(rate||1)}catch(e){}yt.loadVideoById({videoId:VID[c.v][0],startSeconds:Math.max(0,c.s-.15)});watch()};
+  if(yt&&ytReady)go();else if(!yt){yt=new YT.Player("ytp",{playerVars:{playsinline:1,rel:0,cc_load_policy:1,cc_lang_pref:"sv",hl:"sv"},events:{onReady:()=>{ytReady=true;go()}}})}
+  setTimeout(()=>{if(clipDone===res)done()},(c.e-c.s)*1000/(rate||1)+8000)});
 }
 document.addEventListener("click",e=>{const a=e.target.closest("[data-clip]");if(!a)return;if(ytOk&&window.YT&&YT.Player){e.preventDefault();dStop();playClip(+a.dataset.clip)}});
 $("dclose").onclick=()=>{try{yt.stopVideo()}catch(e){}$("dock").hidden=true};
