@@ -62,14 +62,14 @@ function showCard(i){
  <div class="face back"><div class="top"><span>${esc(w.w)}</span><span><span class="dot" style="background:${ST[stt][1]};display:inline-block"></span> ${ST[stt][0]}</span></div>
  <div class="en">${esc(w.en)}</div><p class="note">${esc(w.note)}</p><div class="ex"><b>${esc(w.ex)}</b><i>${esc(w.exEn)}</i></div></div></button></div>
  <div class="g" id="grades">${["Again","Hard","Good","Easy"].map((l,q)=>`<button class="q${q}" data-q="${q}" disabled>${l}<small>${ivl(next(s,q))}</small></button>`).join("")}</div>
- <div class="row"><button class="say" id="hear">▶ Hear it</button><button class="say" id="hearc">▶ ${esc(w.ch)}</button>${w.clip?`<a class="say" data-clip="${i}" href="${ytl(w.clip.v,w.clip.s)}" target="_blank" rel="noopener">▶ Athina says it</a>`:""}<button class="btn sm" id="flipb">Flip</button></div>
+ <div class="row"><button class="say" id="hear">▶ Hear it</button><button class="say" id="hearc">▶ ${esc(w.ch)}</button>${w.clip?`<a class="say" data-clip="${i}" href="${ytl(w.clip.v,w.clip.s)}" target="_blank" rel="noopener">▶ Hear it spoken</a>`:""}<button class="btn sm" id="flipb">Flip</button></div>
  <p class="hint">Keys: space flips, 1–4 grade.</p>`;
  $("card").onclick=flip;$("flipb").onclick=flip;$("hear").onclick=()=>play(w.aw,w.w);$("hearc").onclick=()=>play(w.ac,w.ch);
  document.querySelectorAll("#grades button").forEach(b=>b.onclick=()=>{if(!st(i)){if(S.daily.d!==today())S.daily={d:today(),n:0};S.daily.n++}grade(i,+b.dataset.q)});
 }
 function flip(){flipped=!flipped;$("card").classList.toggle("flip",flipped);if(flipped)document.querySelectorAll("#grades button").forEach(b=>b.disabled=false)}
 $("perday").value=String(S.perDay);$("perday").onchange=e=>{S.perDay=+e.target.value;save();pickCard()};
-document.addEventListener("keydown",e=>{if($("v-learn").hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||cur<0)return;
+document.addEventListener("keydown",e=>{if(!$("v-hear").hidden&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){if(e.key==="ArrowRight")hMove(1);if(e.key==="ArrowLeft")hMove(-1);if(e.key===" "){e.preventDefault();$("pPlay").click()}return}if($("v-learn").hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||cur<0)return;
  if(e.key===" "){e.preventDefault();flip()}if(flipped&&/^[1-4]$/.test(e.key)){const b=document.querySelector(`#grades [data-q="${+e.key-1}"]`);b&&b.click()}});
 
 /* ---------- audio ---------- */
@@ -81,7 +81,8 @@ function play(src,text,rate){stopAudio();if(!src)return tts(text,rate);return ne
 /* ---------- YouTube (embedded player, plays only the line) ---------- */
 const ytl=(v,s)=>"https://www.youtube.com/watch?v="+VID[v][0]+"&t="+Math.max(0,Math.floor(s)-1)+"s";
 let yt=null,ytReady=false,ytOk=false,lastClip=-1,clipDone=null;
-window.onYouTubeIframeAPIReady=()=>{ytOk=true};
+let ytFail=false;setTimeout(()=>{if(!ytOk){ytFail=true;if(!$("v-hear").hidden)hShow()}},5000);
+window.onYouTubeIframeAPIReady=()=>{ytOk=true;if(!$("v-hear").hidden)hShow()};
 try{const sc=document.createElement("script");sc.src="https://www.youtube.com/iframe_api";document.head.appendChild(sc)}catch(e){}
 function playClip(i,rate){
  const c=W[i].clip;if(!c)return Promise.resolve(false);lastClip=i;
@@ -94,9 +95,43 @@ function playClip(i,rate){
   if(yt&&ytReady)go();else if(!yt){yt=new YT.Player("ytp",{playerVars:{playsinline:1,rel:0,cc_load_policy:1,cc_lang_pref:"sv",hl:"sv"},events:{onReady:()=>{ytReady=true;go()}}})}
   setTimeout(()=>{if(clipDone===res)done()},(c.e-c.s)*1000/(rate||1)+8000)});
 }
-document.addEventListener("click",e=>{const a=e.target.closest("[data-clip]");if(!a)return;if(ytOk&&window.YT&&YT.Player){e.preventDefault();dStop();playClip(+a.dataset.clip)}});
+document.addEventListener("click",e=>{const a=e.target.closest("[data-clip]");if(!a)return;e.preventDefault();dStop();stopAudio();openHear(+a.dataset.clip)});
 $("dclose").onclick=()=>{try{yt.stopVideo()}catch(e){}$("dock").hidden=true};
 $("dagain").onclick=()=>{if(lastClip>=0)playClip(lastClip,1)};$("dslow").onclick=()=>{if(lastClip>=0)playClip(lastClip,.75)};
+
+/* ---------- hear them spoken ---------- */
+const HS={i:0,rate:1,loop:false,shadow:false,sub:true,tr:true,spk:"all",unit:-1,run:0};
+let hp=null,hpReady=false,hpPoll=0;
+const hList=()=>W.map((_,i)=>i).filter(i=>W[i].clip&&(HS.unit<0||W[i].unit===HS.unit)&&(HS.spk==="all"||HS.spk==="Athina"));
+const bold=(t,w)=>esc(t).replace(wre(w),"$1<b>$2</b>");
+const mmss2=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+function hShow(){const L=hList();if(!L.length)return;if(!L.includes(HS.i))HS.i=L[0];const i=HS.i,w=W[i],c=w.clip;
+ $("hWord").textContent=w.w;$("hEn").textContent=w.en;$("hCount").textContent=(L.indexOf(i)+1)+" of "+L.length;
+ $("capT").innerHTML=bold(c.t,w.w);$("cap").hidden=!HS.sub;
+ $("who").textContent="Athina · "+mmss2(c.s)+"–"+mmss2(c.e)+" in the original";
+ $("hsv").innerHTML=bold(c.t,w.w);$("htr").textContent=c.en;$("htr").hidden=!HS.tr;$("shadowMsg").textContent="";
+ const yt0=ytOk&&window.YT&&YT.Player;$("miss").hidden=!!yt0;
+ if(!yt0&&!ytFail)$("miss").innerHTML="<div>Loading the player…</div>";else if(!yt0)$("miss").innerHTML=`<div>Claude pages can’t play videos inside them.<br><a href="${ytl(c.v,c.s)}" target="_blank" rel="noopener">Watch this line on YouTube ↗</a>${window.PRACTICE_URL&&location.href.indexOf(window.PRACTICE_URL)!==0?`<br>or open the <a href="${window.PRACTICE_URL}#hear" target="_blank" rel="noopener">practice site</a>, where clips play here.`:""}</div>`;
+ try{history.replaceState(null,"","#hear")}catch(e){}}
+function hStop(){HS.run++;clearInterval(hpPoll);try{hp&&hp.pauseVideo()}catch(e){}$("pPlay").textContent="▶ Play"}
+function hSeg(c){return new Promise(res=>{const me=HS.run,end=c.e+.2;const go=()=>{try{hp.setPlaybackRate(HS.rate)}catch(e){}hp.loadVideoById({videoId:VID[c.v][0],startSeconds:Math.max(0,c.s-.15)});clearInterval(hpPoll);
+  const t0=performance.now();hpPoll=setInterval(()=>{let t=0;try{t=hp.getCurrentTime()}catch(e){}if(me!==HS.run){clearInterval(hpPoll);return res(false)}
+   if(t>=end||performance.now()-t0>(c.e-c.s)/HS.rate*1000+9000){clearInterval(hpPoll);try{hp.pauseVideo()}catch(e){}res(true)}},40)};
+  if(hp&&hpReady)go();else if(!hp){hp=new YT.Player("hyt",{playerVars:{playsinline:1,rel:0,controls:0,disablekb:1,cc_load_policy:0,iv_load_policy:3,modestbranding:1,fs:0},events:{onReady:()=>{hpReady=true;go()}}})}else setTimeout(()=>hpReady?go():res(false),1500)})}
+async function hPlay(){if(!(ytOk&&window.YT&&YT.Player)){window.open(ytl(W[HS.i].clip.v,W[HS.i].clip.s),"_blank");return}
+ stopAudio();dStop();const me=++HS.run;$("pPlay").textContent="■ Stop";const c=W[HS.i].clip;
+ do{const ok=await hSeg(c);if(!ok||me!==HS.run)return;
+  if(HS.shadow){$("shadowMsg").textContent="Din tur! Say it now…";await wait(((c.e-c.s)/HS.rate)*1000+900);if(me!==HS.run)return;$("shadowMsg").textContent="";const ok2=await hSeg(c);if(!ok2||me!==HS.run)return}
+ }while(HS.loop&&me===HS.run);
+ if(me===HS.run)$("pPlay").textContent="↺ Replay"}
+function hMove(d){const L=hList();if(!L.length)return;hStop();HS.i=L[(L.indexOf(HS.i)+d+L.length)%L.length];hShow();hPlay()}
+$("pPlay").onclick=()=>{$("pPlay").textContent==="■ Stop"?hStop():hPlay()};$("pPrev").onclick=()=>hMove(-1);$("pNext").onclick=()=>hMove(1);
+document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{HS.rate=+b.dataset.r;document.querySelectorAll("[data-r]").forEach(x=>x.setAttribute("aria-pressed",x===b));try{hp&&hp.setPlaybackRate(HS.rate)}catch(e){}});
+const tog=(id,k,f)=>$(id).onclick=()=>{HS[k]=!HS[k];$(id).setAttribute("aria-pressed",HS[k]);f&&f()};
+tog("pLoop","loop");tog("pShadow","shadow");tog("pSub","sub",()=>$("cap").hidden=!HS.sub);tog("pTr","tr",()=>$("htr").hidden=!HS.tr);
+document.querySelectorAll("#spk [data-s]").forEach(b=>b.onclick=()=>{HS.spk=b.dataset.s;document.querySelectorAll("#spk [data-s]").forEach(x=>x.setAttribute("aria-pressed",x===b));hStop();hShow()});
+$("hUnit").onchange=e=>{HS.unit=+e.target.value;hStop();hShow()};
+function openHear(i){HS.i=i;tab("hear");hPlay()}
 
 /* ---------- quiz ---------- */
 let Q=[],qi=0,score=0;
@@ -122,7 +157,7 @@ function drawSay(){const ids=sayIdx();
  $("saylist").innerHTML=ids.length?ids.map(i=>{const w=W[i],c=w.clip;return `<div class="sw"><h3>${w.n}. ${esc(w.w)} <small>${esc(w.en)} · sounds like ${esc(w.snd)} · ${ST[status(i)][0]}</small></h3>
  <div class="ln"><button class="say" data-a="${i}:w" aria-label="Play word">▶</button><span>${esc(w.w)}</span></div>
  <div class="ln"><button class="say" data-a="${i}:c" aria-label="Play phrase">▶</button><div><span>${hi(w.ch,w.w)}</span><i>${esc(w.chEn)}</i></div></div>
- ${c?`<a class="ec" data-clip="${i}" href="${ytl(c.v,c.s)}" target="_blank" rel="noopener"><span class="t">▶ Athina</span><span><b>${hi(c.t,w.w)}</b><i>${esc(c.en)}</i></span></a>`:`<p class="hint">This word doesn’t come up in Athina’s two vlogs. Hear other women say it on YouGlish:</p>`}
+ ${c?`<a class="ec" data-clip="${i}" href="${ytl(c.v,c.s)}" target="_blank" rel="noopener"><span class="t">▶ Hear it spoken</span><span><b>${hi(c.t,w.w)}</b><i>${esc(c.en)}</i></span></a>`:`<p class="hint">This word doesn’t come up in Athina’s two vlogs. Hear other women say it on YouGlish:</p>`}
  <div class="yg"><a href="${yg(w.w)}" target="_blank" rel="noopener">More women saying “${esc(w.w)}” ↗</a></div></div>`}).join(""):`<p class="hint">No words match.</p>`;
  if(ids.length&&!ids.includes(di))di=ids[0];drawDrill("")}
 $("saylist").addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;dStop();const [i,k]=b.dataset.a.split(":");const w=W[+i];k==="w"?play(w.aw,w.w):play(w.ac,w.ch)});
@@ -131,8 +166,7 @@ function drawDrill(step){const w=W[di];$("d-word").textContent=w.n+". "+w.w+"  �
 function dStop(){dRun++;stopAudio();$("d-play").textContent="Start drill"}
 async function drill(){const me=++dRun;$("d-play").textContent="Stop";const w=W[di];
  for(const [lab,src,t] of [["Word",w.aw,w.w],["Phrase",w.ac,w.ch]]){if(me!==dRun)return;drawDrill(lab);$("d-stat").textContent="Listen…";await play(src,t);if(me!==dRun)return;$("d-stat").textContent="Din tur! Say it out loud.";await wait(1200+t.length*90)}
- if(w.clip&&me===dRun){drawDrill("Athina");$("d-stat").textContent="Listen to Athina…";const ok=await playClip(di);if(me!==dRun)return;if(ok){$("d-stat").textContent="Din tur! Copy her line.";await wait(1500+w.clip.t.length*70)}}
- if(me===dRun){$("d-stat").textContent="Bra! Press Next word, or Start to hear it again.";$("d-play").textContent="Start drill";drawDrill("")}}
+ if(me===dRun){$("d-stat").textContent="Bra! Press Next word, or hear it in real speech under Hear them spoken.";$("d-play").textContent="Start drill";drawDrill("")}}
 $("d-play").onclick=()=>{$("d-play").textContent==="Stop"?dStop():drill()};
 $("d-next").onclick=()=>{dStop();const ids=sayIdx();if(!ids.length)return;di=ids[(ids.indexOf(di)+1)%ids.length];drawDrill("");drill()};
 $("onlyL").onchange=drawSay;$("q").oninput=drawSay;$("sayUnit").onchange=drawSay;
@@ -279,12 +313,12 @@ $("reset").onclick=e=>{const b=e.currentTarget;if(b.dataset.c){S={v:1,words:{},d
 
 /* ---------- tabs ---------- */
 function tab(name){document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===name));
- ["learn","quiz","say","dlg","list"].forEach(n=>$("v-"+n).hidden=n!==name);if(name!=="say")dStop();if(name!=="dlg")stopAll();
- if(name==="quiz")startQuiz();if(name==="say")drawSay();if(name==="dlg")drawDlgList();if(name==="learn")pickCard();if(name==="list")drawList();
+ ["learn","quiz","say","hear","dlg","list"].forEach(n=>$("v-"+n).hidden=n!==name);if(name!=="say")dStop();if(name!=="hear")hStop();if(name!=="dlg")stopAll();
+ if(name==="quiz")startQuiz();if(name==="say")drawSay();if(name==="dlg")drawDlgList();if(name==="learn")pickCard();if(name==="list")drawList();if(name==="hear")hShow();
  try{history.replaceState(null,"","#"+name)}catch(e){}}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.v));
 function renderAll(){drawStats();drawList();if(!$("v-learn").hidden)pickCard()}
 drawStats();drawList();$("bk").value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
-const h=location.hash.slice(1);tab(["learn","quiz","say","dlg","list"].includes(h)?h:"learn");
+const h=location.hash.slice(1);tab(["learn","quiz","say","hear","dlg","list"].includes(h)?h:"learn");
 setInterval(()=>{drawStats();if(!$("v-learn").hidden&&cur<0)pickCard()},60000);
 }

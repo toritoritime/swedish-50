@@ -146,6 +146,28 @@ textarea{width:100%;min-height:80px;font:13px ui-monospace,monospace;border-radi
  .dl{grid-template-columns:minmax(0,1fr) auto}.dl .who{grid-column:1/-1;padding:0}
  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start;width:auto}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--mute);font-weight:400;font-size:13px}.stack td:empty{display:none}.stack td.ut{padding-inline-start:0}.stack td.ut::before{content:none}
  .dock{left:12px;right:12px;width:auto}}
+/* hear them spoken */
+.hstage{background:var(--card);border-radius:12px;box-shadow:0 0 0 1px var(--line),0 14px 30px -14px rgba(0,0,0,.25);padding:16px;border-top:6px solid var(--yel)}
+.hstage .top{color:var(--ink);font-size:15px;display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}
+.hstage .top h2{margin:0}.hstage .count{margin-left:auto;font-size:14px;color:var(--mute);white-space:nowrap}
+.screen{position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+.screen>div:first-child,.screen iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.cap{position:absolute;left:4%;right:4%;bottom:6%;text-align:center;pointer-events:none}
+.cap span{background:rgba(0,0,0,.78);color:#fff;font:600 clamp(15px,2.6vw,21px)/1.35 Barlow,sans-serif;padding:3px 10px;border-radius:6px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.cap b,.slip .sv b{color:var(--yel);font-weight:800}.slip .sv b{color:inherit;background:var(--hl);border-radius:4px;padding:0 3px}
+.missing{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#fff;padding:20px;background:#111}
+.missing[hidden],.cap[hidden]{display:none}.missing a{color:var(--yel)}
+.slip{margin:12px 0 4px;padding:10px 12px;border-left:4px solid var(--blue-bg);background:var(--soft);border-radius:6px}
+.slip .who{font-size:13px;color:var(--mute)}.slip .sv{font-size:19px;font-weight:600;line-height:1.35;margin:2px 0}.slip .tr{font-size:15px;color:var(--mute)}
+.ctl,.pf{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.ctl .btn{flex:1 1 110px}
+.seg{display:inline-flex;border:2px solid var(--line);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.seg button{font:600 15px Barlow,sans-serif;min-height:42px;padding:0 12px;border:0;background:var(--card);color:var(--ink);cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}.seg button[aria-pressed=true]{background:var(--blue-bg);color:#fff}
+.shadow{min-height:24px;margin-top:10px;font-weight:600;color:var(--blue)}
+.tips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.tips>div{background:var(--soft);border-radius:10px;padding:14px 16px}.tips h3{margin:0 0 6px;font:800 19px Barlow,sans-serif}.tips p{margin:0;font-size:15px}
+@media(max-width:600px){.tips{grid-template-columns:minmax(0,1fr)}.hstage{padding:12px}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0]?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -163,6 +185,7 @@ textarea{width:100%;min-height:80px;font:13px ui-monospace,monospace;border-radi
   <button role="tab" aria-selected="true" data-v="learn">Learn</button>
   <button role="tab" aria-selected="false" data-v="quiz">Quiz</button>
   <button role="tab" aria-selected="false" data-v="say">Say it</button>
+  <button role="tab" aria-selected="false" data-v="hear">Hear them spoken</button>
   <button role="tab" aria-selected="false" data-v="dlg">Dialogues</button>
   <button role="tab" aria-selected="false" data-v="list">All 100</button>
  </div>
@@ -180,13 +203,37 @@ textarea{width:100%;min-height:80px;font:13px ui-monospace,monospace;border-radi
    <p class="d-word" id="d-word"></p>
    <p class="d-chunk" id="d-chunk"></p>
    <p class="d-sent" id="d-sent"></p>
-   <p class="hint" id="d-stat" aria-live="polite">Press Start: the word, the phrase, then Athina saying it in her vlog, with a pause after each to repeat out loud.</p>
+   <p class="hint" id="d-stat" aria-live="polite">Press Start: the word, then the phrase, with a pause after each to repeat it out loud. Then hear it in real speech under Hear them spoken.</p>
    <div class="row"><button class="btn pri" id="d-play">Start drill</button><button class="btn" id="d-next">Next word</button></div>
   </div>
   <div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="onlyL"> Only words I’ve started</label>
    <select id="sayUnit" aria-label="Unit"><option value="-1">All units</option><option value="0">Unit 1 · words 1–25</option><option value="1">Unit 2 · 26–50</option><option value="2">Unit 3 · 51–75</option><option value="3">Unit 4 · 76–100</option></select></div>
   <input class="srch" id="q" type="search" placeholder="Find a word, e.g. skulle" aria-label="Find a word">
   <div id="saylist"></div>
+ </section>
+
+ <section class="view" id="v-hear" hidden>
+  <div class="hstage">
+   <div class="top"><h2 id="hWord"></h2><span id="hEn" style="color:var(--mute)"></span><span class="count" id="hCount"></span></div>
+   <div class="screen"><div id="hyt"></div>
+    <div class="cap" id="cap"><span id="capT"></span></div>
+    <div class="missing" id="miss" hidden></div></div>
+   <div class="slip"><div class="who" id="who"></div><div class="sv" id="hsv"></div><div class="tr" id="htr"></div></div>
+   <div class="ctl">
+    <button class="btn" id="pPrev">← Previous</button>
+    <button class="btn pri" id="pPlay">▶ Play</button>
+    <button class="btn" id="pNext">Next →</button>
+    <span class="seg" aria-label="Speed"><button data-r="0.6" aria-pressed="false">0.6×</button><button data-r="0.8" aria-pressed="false">0.8×</button><button data-r="1" aria-pressed="true">1×</button></span>
+    <span class="seg"><button id="pLoop" aria-pressed="false">Loop</button><button id="pShadow" aria-pressed="false">Shadow</button><button id="pSub" aria-pressed="true">Subtitles</button><button id="pTr" aria-pressed="true">English</button></span>
+   </div>
+   <div class="pf">Speaker: <span class="seg" id="spk"><button data-s="all" aria-pressed="true">All</button><button data-s="Athina" aria-pressed="false">Athina</button></span>
+    <select id="hUnit" aria-label="Unit"><option value="-1">All units</option><option value="0">Unit 1 · words 1–25</option><option value="1">Unit 2 · 26–50</option><option value="2">Unit 3 · 51–75</option><option value="3">Unit 4 · 76–100</option></select></div>
+   <div class="shadow" id="shadowMsg" aria-live="polite"></div>
+  </div>
+  <div class="tips">
+   <div><h3>Athina: fast, casual Stockholm</h3><p>A young Swedish YouTuber filming her everyday life in Stockholm. She says herself that she talks fast (<i>jag pratar väldigt fort</i>). Listen for real spoken forms: <i>de</i> and <i>dem</i> both said “dom”, a silent t in <i>det</i>, and fillers like <i>typ</i>, <i>liksom</i>, <i>ju</i> and <i>som sagt</i>. She drops English in mid-sentence (<i>makes no sense</i>, <i>online shopping</i>). Copy her rhythm and the rise and fall of her sentences.</p></div>
+   <div><h3>How to use Shadow</h3><p>Turn on Shadow and the clip pauses for as long as it lasts, so you can repeat it out loud, then it plays again. Start at 0.8×, then match her at 1×. Copy the melody before the words.</p></div>
+  </div>
  </section>
 
  <section class="view" id="v-dlg" hidden><div id="dlgbox"></div></section>
