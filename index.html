@@ -290,6 +290,13 @@ footer.band{color:var(--mute);font-size:14px;border-top:1px solid var(--line);ma
 .tipbox{background:var(--hl);border-radius:8px;padding:10px 14px;margin-top:10px;font-size:15px}
 @media(max-width:860px){.learn2,.hear,.mstage{grid-template-columns:minmax(0,1fr)}.hwords{position:static;flex-direction:row;overflow-x:auto;max-height:none;padding-bottom:6px}.hchip{flex:none}.gstats{grid-template-columns:repeat(3,minmax(0,1fr))}.top-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
 @media(max-width:600px){.intro{display:none}nav.tabs{gap:6px}nav.tabs button[role=tab]{padding:6px 11px;font-size:14px}.sync{display:none}.themebtn{padding:4px 10px;font-size:13px}.band{padding-left:14px;padding-right:14px}.gstats{grid-template-columns:repeat(2,minmax(0,1fr))}.gstat:last-child{grid-column:span 2}.bars{padding:16px 18px}.bar{grid-template-columns:minmax(0,1fr) 8.2em}}
+/* sign-in gate (same as the German Dashboard) */
+#whogate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px}
+#whogate .whobox{max-width:420px;width:100%}#whogate h1{font:700 30px var(--serif);text-transform:uppercase;margin:0 0 6px}#whogate p{color:var(--mute)}
+#whogate #whoform{display:flex;flex-direction:column;gap:8px;margin-top:18px}#whogate #whoform .btn{justify-content:center;min-height:48px;font-size:17px}
+#whogate input{font:16px var(--serif);padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}#whogate input[hidden]{display:none}
+#whogate .whoerr{min-height:1.4em;margin:2px 0 0;color:var(--bad)}#whogate .whoalt{margin:8px 0 0}
+.sync .link{color:inherit;border-bottom:1px solid currentColor;padding:0}
 /* ---- Hochdeutsch: 100 Words touches: header band with folder tabs, ribbon card, rounder shapes ---- */
 header.hdr{background:var(--hdr);color:var(--hdrink);padding-bottom:0}
 header.hdr h1{border-bottom:0;padding-bottom:0;color:var(--hdrink);font-size:clamp(30px,4.4vw,46px);letter-spacing:.02em}

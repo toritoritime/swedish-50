@@ -14,7 +14,61 @@ try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.v===1)S=Object.assign(
 let cdb=null,cref=null,saveT=0;
 function save(){S.t=now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
  clearTimeout(saveT);saveT=setTimeout(async()=>{let where="this browser";if(cref){try{await cref.set({json:JSON.stringify(S),t:S.t});where="your Claude account"}catch(e){}}
+ if(sess){cloudLater();return}
  $("saved").textContent="Progress saved to "+where+" · "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});$("bk").value=btoa(unescape(encodeURIComponent(JSON.stringify(S))))},400)}
+
+/* ---------- cross-device sync: the same accounts and database as the German Dashboard ---------- */
+const DBC={url:"https://thnjpnbwpllslzmfqmti.supabase.co",key:"sb_publishable_33cw7yYCakGHRHNBk09AYA_hMpjworU"};
+const SK="sv-s100",JP=(x,d)=>{try{const v=JSON.parse(x);return v==null?d:v}catch(e){return d}};
+const onSite=!!window.PRACTICE_URL&&location.href.indexOf(window.PRACTICE_URL)===0;
+let sess=onSite?JP(localStorage.getItem("gd-session"),null):null,cBusy=false,cAgain=false,cTimer=0,cState="",localEdits=0;
+async function rpc(fn,body){const r=await fetch(DBC.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:DBC.key,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(body)});
+ const t=await r.text(),j=JP(t,null);if(!r.ok){const e=new Error((j&&(j.message||j.hint||j.error))||("The server answered "+r.status));e.status=r.status;throw e}return j}
+function mergeS(a,b){if(!b||b.v!==1)return a;if(!a||!a.t&&!Object.keys(a.words||{}).length)return b;
+ const o={...(a.t>=b.t?a:b)},words={};const when=x=>x?(x.at||x.f||0):-1;
+ new Set([...Object.keys(a.words||{}),...Object.keys(b.words||{})]).forEach(k=>{const x=(a.words||{})[k],y=(b.words||{})[k];words[k]=when(x)>=when(y)?x:y});o.words=words;
+ const da=a.daily||{d:"",n:0},db=b.daily||{d:"",n:0};o.daily=da.d===db.d?{d:da.d,n:Math.max(da.n||0,db.n||0)}:(da.d>db.d?da:db);
+ const best=(x,y)=>{const r={...(x||{})};Object.entries(y||{}).forEach(([k,v])=>{const u=r[k];r[k]=!u?v:{...((u.t||0)>=(v.t||0)?u:v),best:Math.max(u.best||0,v.best||0),n:Math.max(u.n||0,v.n||0)}});return r};
+ o.dlg=best(a.dlg,b.dlg);o.mod=best(a.mod,b.mod);
+ const seen=new Set();o.quizHist=[...(a.quizHist||[]),...(b.quizHist||[])].filter(h=>{const k=h.t+":"+h.l;if(seen.has(k))return false;seen.add(k);return true}).sort((x,y)=>y.t-x.t).slice(0,30);
+ o.quizBest={...(b.quizBest||{})};Object.entries(a.quizBest||{}).forEach(([k,v])=>o.quizBest[k]=Math.max(v,o.quizBest[k]??0));
+ o.quizMiss={...((a.t>=b.t?b:a).quizMiss||{}),...((a.t>=b.t?a:b).quizMiss||{})};
+ const early=(x,y)=>x&&y?Math.min(x,y):(x||y||undefined);o.unlock2=early(a.unlock2,b.unlock2);o.unlockM=early(a.unlockM,b.unlockM);
+ o.t=Math.max(a.t||0,b.t||0);o.v=1;return o}
+function cSet(t){cState=t;const el=$("saved");if(!el||!sess)return;el.innerHTML=`Signed in as <b>${esc(sess.user)}</b> · ${esc(t)} · <button class="link" id="sOut">Sign out</button>`;
+ $("sOut").onclick=e=>{const b=e.currentTarget;if(!b.dataset.c){b.dataset.c=1;b.textContent="Sign out? Tap again";setTimeout(()=>{b.dataset.c="";b.textContent="Sign out"},4000);return}try{localStorage.removeItem("gd-session")}catch(x){}location.reload()}}
+function cloudLater(){localEdits++;clearTimeout(cTimer);cTimer=setTimeout(()=>cloudSync("push"),1500);cSet("Saving…")}
+async function cloudSync(why){if(!sess)return;if(cBusy){cAgain=true;return}cBusy=true;
+ try{const j=await rpc("gd_load",{p_token:sess.token});const data=j.data&&j.data.v?j.data:{v:{},t:{}};data.t=data.t||{};
+  const remote=JP(data.v[SK],null),merged=mergeS(S,remote),mj=JSON.stringify(merged);
+  const localChanged=mj!==JSON.stringify(S);if(localChanged){S=merged;try{localStorage.setItem(KEY,mj)}catch(e){}}
+  if(mj!==data.v[SK]){data.v[SK]=mj;data.t[SK]=now();await rpc("gd_save",{p_token:sess.token,p_data:data})}
+  const sh=j.shared&&j.shared.v?j.shared.v:{};if(!azGet()&&sh["gd-azkey"]){const k=JP(sh["gd-azkey"],""),r=JP(sh["gd-azregion"],"");if(k&&r){try{localStorage.setItem(AZK,JSON.stringify({key:k,region:r}))}catch(e){}}}
+  cSet("Synced ✓");$("bk").value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+  if(localChanged&&why!=="push"){renderAll();unitOpts();if(!$("v-quiz").hidden&&!QZ)drawQuizHome();if(!$("v-home").hidden)drawStats()}
+ }catch(e){if(/signed out|invalid.*token|expired/i.test(e.message||"")){try{localStorage.removeItem("gd-session")}catch(x){}sess=null;showGate();}else cSet(navigator.onLine===false?"Offline · will sync later":"Not synced yet · will retry")}
+ cBusy=false;if(cAgain){cAgain=false;cloudSync("push")}}
+async function azShare(key,region){if(!sess)return;try{const j=await rpc("gd_load",{p_token:sess.token});const sh=j.shared&&j.shared.v?j.shared:{v:{},t:{}};sh.t=sh.t||{};
+ sh.v["gd-azkey"]=JSON.stringify(key);sh.v["gd-azregion"]=JSON.stringify(region);sh.t["gd-azkey"]=sh.t["gd-azregion"]=now();await rpc("gd_share",{p_token:sess.token,p_data:sh})}catch(e){}}
+function showGate(){if(!onSite||document.getElementById("whogate"))return;
+ const d=document.createElement("div");d.id="whogate";
+ d.innerHTML=`<div class="whobox"><h1>Sign in</h1><p>Use the same username and password as your German Dashboard, on your phone, your Mac or any computer, and your progress follows you.</p>
+ <form id="whoform" autocomplete="on"><input id="whouser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" maxlength="30" required>
+  <input id="whopass" name="password" type="password" autocomplete="current-password" placeholder="Password" required>
+  <input id="whocode" autocapitalize="none" spellcheck="false" placeholder="Family code (from Rae)" hidden>
+  <button class="btn pri" id="whogo">Sign in</button><p class="whoerr" id="whoerr" role="alert"></p></form>
+ <p class="whoalt"><button class="link" id="whomode">New here? Create an account</button></p>
+ <p class="whoalt"><button class="link" id="whoskip">Use without an account (this device only)</button></p></div>`;
+ document.body.appendChild(d);let mode="in";const q=x=>d.querySelector(x);
+ q("#whomode").onclick=()=>{mode=mode==="in"?"new":"in";q("#whocode").hidden=mode==="in";q("#whocode").required=mode==="new";q("#whopass").autocomplete=mode==="new"?"new-password":"current-password";
+  q("#whopass").placeholder=mode==="new"?"Password (8 or more characters)":"Password";q("#whogo").textContent=mode==="new"?"Create account":"Sign in";q("h1").textContent=mode==="new"?"Create an account":"Sign in";
+  q("#whomode").textContent=mode==="new"?"Already have an account? Sign in":"New here? Create an account";q("#whoerr").textContent=""};
+ q("#whoskip").onclick=()=>{try{sessionStorage.setItem("sv-skip","1")}catch(e){}d.remove()};
+ q("#whoform").onsubmit=async e=>{e.preventDefault();const b=q("#whogo");b.disabled=true;q("#whoerr").textContent=mode==="new"?"Creating your account…":"Signing in…";
+  try{const j=mode==="new"?await rpc("gd_signup",{p_user:q("#whouser").value,p_pass:q("#whopass").value,p_code:q("#whocode").value}):await rpc("gd_login",{p_user:q("#whouser").value,p_pass:q("#whopass").value});
+   sess={user:j.user,token:j.token};try{localStorage.setItem("gd-session",JSON.stringify(sess))}catch(x){}d.remove();await cloudSync("first");cSet(cState||"Synced ✓")}
+  catch(err){b.disabled=false;q("#whoerr").textContent=/fetch|network|load failed/i.test(err.message||"")?"Could not reach the server. Check your internet connection and try again.":(err.message||String(err))}};
+ setTimeout(()=>q("#whouser").focus(),50)}
 (async()=>{try{if(!window.claude||!claude.use)return;const db=await claude.use("db"),user=await claude.use("user");if(!db||!user)return;const id=await user.id();
  cref=db.collection("data/users/"+id).doc("s100");const snap=await cref.get();const d=snap&&(snap.data?snap.data():snap);
  if(d&&d.json&&d.t>(S.t||0)){const x=JSON.parse(d.json);if(x.v===1){S=Object.assign(S,x);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}renderAll()}}
@@ -314,7 +368,7 @@ async function getMic(){if(micStream&&micStream.active)return micStream;micStrea
 async function drawDlgList(){
  const takes=await getTakes();const az=azGet();
  $("dlgbox").innerHTML=`<details class="azbox"${az?"":" open"}><summary><b>Pronunciation marking:</b> ${az?`Azure, region ${esc(az.region)}`:"your browser’s speech recognition (add Azure for proper marking)"}</summary>
- <p class="hint">Azure Speech scores each recording against the exact words of its line: accuracy, fluency and completeness, word by word. Paste a key from your Azure Speech resource (Azure portal → your Speech resource → Keys and Endpoint). The key is kept in this browser only; it isn’t uploaded anywhere or put in the page’s code.</p>
+ <p class="hint">Azure Speech scores each recording against the exact words of its line: accuracy, fluency and completeness, word by word. Paste a key from your Azure Speech resource (Azure portal → your Speech resource → Keys and Endpoint). When you’re signed in, the key is saved with your account (shared with your German Dashboard) so your other devices get it too; it is never put in the page’s code.</p>
  <div class="row"><input class="srch" style="margin:0;flex:2 1 260px" id="azKey" type="password" autocomplete="off" placeholder="${az?"Key saved · paste a new one to replace it":"Azure Speech key"}" aria-label="Azure Speech key">
  <input class="srch" style="margin:0;flex:1 1 140px" id="azReg" list="azRegs" value="${esc(az?az.region:"westeurope")}" aria-label="Azure region"><datalist id="azRegs"><option value="westeurope"><option value="northeurope"><option value="uksouth"><option value="swedencentral"><option value="eastus"><option value="westus2"><option value="southeastasia"></datalist></div>
  <div class="row"><button class="btn sm pri" id="azSave">Save key</button><button class="btn sm" id="azTest" ${az?"":"disabled"}>Test the marking</button><select id="azDlg" aria-label="Dialogue to test">${DL.map(d=>`<option value="${d.id}">${esc(d.title)}</option>`).join("")}</select>${az?`<button class="btn sm" id="azDel">Remove key</button>`:""}</div>
@@ -325,7 +379,7 @@ async function drawDlgList(){
  ${takes.length?`<h3 style="margin-top:26px">Your saved recordings</h3><div id="takes">${takes.sort((a,b)=>b.ts-a.ts).map(t=>{const d=DL.find(x=>x.id===t.dlg);return `<div class="sw" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 200px">${esc(d?d.title:t.dlg)}${t.role&&t.role!=="all"?` (${esc(t.role)}’s part)`:""} · ${t.score}${t.score==="–"?"":"%"}<small class="hint" style="display:block;font-weight:400">${new Date(t.ts).toLocaleString()}</small></b><button class="say" data-play="${t.id}">▶ Play</button><button class="say" data-dl="${t.id}">Download</button><button class="say" data-del="${t.id}">Delete</button></div>`}).join("")}</div>`:""}`;
  $("dlgbox").querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>openDlg(b.dataset.d));
  $("azSave").onclick=()=>{const k=$("azKey").value.trim(),r=$("azReg").value.trim().toLowerCase().replace(/\s+/g,"");const cur=azGet();if(!k&&!cur){$("azOut").textContent="Paste your key first.";return}
-  try{localStorage.setItem(AZK,JSON.stringify({key:k||cur.key,region:r||"westeurope"}))}catch(e){$("azOut").textContent="This browser won’t store the key.";return}drawDlgList().then(()=>{$("azOut").textContent="Saved. Press Test the marking to check it.";document.querySelector(".azbox").open=true})};
+  try{localStorage.setItem(AZK,JSON.stringify({key:k||cur.key,region:r||"westeurope"}))}catch(e){$("azOut").textContent="This browser won’t store the key.";return}azShare(k||cur.key,r||"westeurope");drawDlgList().then(()=>{$("azOut").textContent="Saved. Press Test the marking to check it.";document.querySelector(".azbox").open=true})};
  if($("azDel"))$("azDel").onclick=()=>{try{localStorage.removeItem(AZK)}catch(e){}drawDlgList()};
  $("azTest").onclick=()=>azSelfTest(DL.find(d=>d.id===$("azDlg").value));
  $("dlgbox").querySelectorAll("[data-play]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.play);if(t)showResult(DL.find(x=>x.id===t.dlg),t.lines.map(l=>l&&l.blob&&l.blob.size?l:null),true,undefined,t.role||"all")});
@@ -587,4 +641,7 @@ function unitOpts(){const n=open2()?8:4;const o=`<option value="-1">All units</o
 unitOpts();drawStats();drawList();$("bk").value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
 const h=location.hash.slice(1);tab(VIEWS.includes(h)?h:"home");
 setInterval(()=>{drawStats();if(!$("v-learn").hidden&&cur<0)pickCard()},60000);
+if(onSite){if(sess){cSet("Syncing…");cloudSync("load")}else{let skip=false;try{skip=sessionStorage.getItem("sv-skip")==="1"}catch(e){}if(!skip)showGate()}
+ document.addEventListener("visibilitychange",()=>{if(!sess)return;if(document.visibilityState==="visible")cloudSync("focus");else if(cTimer){clearTimeout(cTimer);cloudSync("push")}});
+ addEventListener("online",()=>cloudSync("online"));setInterval(()=>{if(sess&&document.visibilityState==="visible")cloudSync("tick")},60000)}
 }
