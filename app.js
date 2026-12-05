@@ -194,7 +194,7 @@ function scoreLine(target,heardAlts){ // best of the recogniser's alternatives; 
   const marks=Array(n).fill("miss");let i=n,j=m;while(i>0&&j>0){const s=sim(T[i-1],H[j-1]);if(s>0&&dp[i][j]===dp[i-1][j-1]+s){marks[i-1]=s===1?"ok":"near";i--;j--}else if(dp[i-1][j]>=dp[i][j-1])i--;else j--}
   const got=dp[n][m],extra=Math.max(0,m-n)*.25;const s=Math.max(0,Math.round(100*(got-extra)/n));if(s>=best.s)best={s,marks,heard:h}}
  return best}
-function markScored(text,marks){let k=0;return esc(text).replace(tokRe,m=>{const c=marks[k++]||"miss";return `<span class="wd ${c}">${m}</span>`})}
+function markScored(text,marks,ws){let k=0;return esc(text).replace(tokRe,m=>{const i=k++,c=marks[i]||"miss";return `<span class="wd ${c}"${ws&&ws[i]!=null?` title="${ws[i]}/100"`:""}>${m}</span>`})}
 const grd=s=>s>=90?["Utmärkt!","var(--good)"]:s>=75?["Bra!","var(--good)"]:s>=50?["Okej","var(--warn)"]:["Försök igen","var(--bad)"];
 
 /* recordings kept in this browser (IndexedDB) */
@@ -208,16 +208,34 @@ let micStream=null,mode=null,P=null; // P = practice session
 async function getMic(){if(micStream&&micStream.active)return micStream;micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});return micStream}
 
 async function drawDlgList(){
- const takes=await getTakes();
- $("dlgbox").innerHTML=`<p class="sub" style="margin-top:0">A short dialogue for every 25 words. Each one mostly uses its own 25 words plus words from earlier units; the unit’s new words are <mark class="nw">highlighted</mark>. Listen first, then say every line yourself.</p>
+ const takes=await getTakes();const az=azGet();
+ $("dlgbox").innerHTML=`<details class="azbox"${az?"":" open"}><summary><b>Pronunciation marking:</b> ${az?`Azure, region ${esc(az.region)}`:"your browser’s speech recognition (add Azure for proper marking)"}</summary>
+ <p class="hint">Azure Speech scores each recording against the exact words of its line: accuracy, fluency and completeness, word by word. Paste a key from your Azure Speech resource (Azure portal → your Speech resource → Keys and Endpoint). The key is kept in this browser only; it isn’t uploaded anywhere or put in the page’s code.</p>
+ <div class="row"><input class="srch" style="margin:0;flex:2 1 260px" id="azKey" type="password" autocomplete="off" placeholder="${az?"Key saved · paste a new one to replace it":"Azure Speech key"}" aria-label="Azure Speech key">
+ <input class="srch" style="margin:0;flex:1 1 140px" id="azReg" list="azRegs" value="${esc(az?az.region:"westeurope")}" aria-label="Azure region"><datalist id="azRegs"><option value="westeurope"><option value="northeurope"><option value="uksouth"><option value="swedencentral"><option value="eastus"><option value="westus2"><option value="southeastasia"></datalist></div>
+ <div class="row"><button class="btn sm pri" id="azSave">Save key</button><button class="btn sm" id="azTest" ${az?"":"disabled"}>Test the marking</button><select id="azDlg" aria-label="Dialogue to test">${DL.map(d=>`<option value="${d.id}">${esc(d.title)}</option>`).join("")}</select>${az?`<button class="btn sm" id="azDel">Remove key</button>`:""}</div>
+ <div id="azOut" aria-live="polite"></div></details>
+ `+`<p class="sub" style="margin-top:0">A short dialogue for every 25 words. Each one mostly uses its own 25 words plus words from earlier units; the unit’s new words are <mark class="nw">highlighted</mark>. Listen first, then say every line yourself.</p>
  <div class="dlist" style="margin-top:16px">${DL.map(d=>{const u=d.unit,ws=W.filter(w=>w.unit===u),k=ws.filter(w=>st(W.indexOf(w))).length,r=S.dlg[d.id];
   return `<button class="dcard" data-d="${d.id}"><i>Unit ${u+1} · words ${u*25+1}–${u*25+25}</i><b>${esc(d.title)}</b><i>${esc(d.en)} · ${d.lines.length} lines</i><div class="meter"><i style="width:${k*4}%"></i></div><i>${k}/25 words started${r?` · best score ${r.best}%`:""}</i></button>`}).join("")}</div>
  ${takes.length?`<h3 style="margin-top:26px">Your saved recordings</h3><div id="takes">${takes.sort((a,b)=>b.ts-a.ts).map(t=>{const d=DL.find(x=>x.id===t.dlg);return `<div class="sw" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 200px">${esc(d?d.title:t.dlg)} · ${t.score}${t.score==="–"?"":"%"}<small class="hint" style="display:block;font-weight:400">${new Date(t.ts).toLocaleString()}</small></b><button class="say" data-play="${t.id}">▶ Play</button><button class="say" data-dl="${t.id}">Download</button><button class="say" data-del="${t.id}">Delete</button></div>`}).join("")}</div>`:""}`;
  $("dlgbox").querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>openDlg(b.dataset.d));
+ $("azSave").onclick=()=>{const k=$("azKey").value.trim(),r=$("azReg").value.trim().toLowerCase().replace(/\s+/g,"");const cur=azGet();if(!k&&!cur){$("azOut").textContent="Paste your key first.";return}
+  try{localStorage.setItem(AZK,JSON.stringify({key:k||cur.key,region:r||"westeurope"}))}catch(e){$("azOut").textContent="This browser won’t store the key.";return}drawDlgList().then(()=>{$("azOut").textContent="Saved. Press Test the marking to check it.";document.querySelector(".azbox").open=true})};
+ if($("azDel"))$("azDel").onclick=()=>{try{localStorage.removeItem(AZK)}catch(e){}drawDlgList()};
+ $("azTest").onclick=()=>azSelfTest(DL.find(d=>d.id===$("azDlg").value));
  $("dlgbox").querySelectorAll("[data-play]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.play);if(t)showResult(DL.find(x=>x.id===t.dlg),t.lines.map(l=>({blob:l.blob,s:l.s,marks:l.marks})),true)});
  $("dlgbox").querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.dl);if(t)downloadTake(t.lines.map(l=>l.blob),t.dlg)});
  $("dlgbox").querySelectorAll("[data-del]").forEach(b=>b.onclick=async e=>{if(b.dataset.c){await delTake(b.dataset.del);drawDlgList()}else{b.dataset.c=1;b.textContent="Tap again to delete"}});
 }
+async function azSelfTest(d){const out=$("azOut");$("azTest").disabled=true;
+ out.innerHTML=`<p class="hint">Marking each line’s own recording against its own words, then against a different line’s words. The first score should be high and the second low; that proves recordings are marked against the right line.</p><table><thead><tr><th>Line</th><th>Own line</th><th>Wrong line</th><th></th></tr></thead><tbody id="azRows"></tbody></table><p id="azSum" class="hint"></p>`;
+ let pass=0,n=0;
+ for(let j=0;j<d.lines.length;j++){const l=d.lines[j],o=d.lines[(j+3)%d.lines.length];const tr=document.createElement("tr");tr.innerHTML=`<td>${esc(l.sv)}</td><td>…</td><td>…</td><td></td>`;$("azRows").appendChild(tr);
+  try{const blob=await (await fetch(l.a)).blob();const a=await azureAssess(blob,l.sv);tr.cells[1].innerHTML=`<b>${a.s}</b> <small>heard “${esc(a.heard)}”</small>`;
+   const b=await azureAssess(blob,o.sv);tr.cells[2].textContent=b.s;const ok=a.s>=70&&a.s-b.s>=25;n++;if(ok)pass++;tr.cells[3].innerHTML=ok?`<span style="color:var(--good)">✓</span>`:`<span style="color:var(--bad)">check</span>`}
+  catch(e){tr.cells[1].colSpan=3;tr.cells[1].textContent="Error: "+(e.message||e);tr.cells[2].remove();tr.cells[2].remove();$("azSum").textContent=/1006|401|403|auth|subscription|key/i.test(String(e))?"Azure refused the key or region. Check both in the Azure portal.":/language|locale|sv-SE/i.test(String(e))?"Azure says Swedish isn’t available for pronunciation assessment in this region.":"";$("azTest").disabled=false;return}}
+ $("azSum").innerHTML=pass===n?`<b style="color:var(--good)">All ${n} lines passed.</b> Each recording scores high against its own line and low against another, so marking is lined up correctly.`:`<b>${pass} of ${n} lines passed.</b> Lines marked “check” scored lower than expected against their own words.`;$("azTest").disabled=false}
 let lrun=0;
 function openDlg(id){
  const d=DL.find(x=>x.id===id);stopAll();
@@ -251,8 +269,8 @@ function drawPractice(){
  <div class="qinfo" style="margin-top:14px"><span>Line ${j+1} of ${d.lines.length} · ${l.sp}</span><span>${P.takes.filter(Boolean).length} recorded</span></div>
  <div class="qbar"><i style="width:${j/d.lines.length*100}%"></i></div>
  <div class="prac"><span class="who ${l.sp}" style="font-weight:800">${l.sp}</span>
-  <div class="sv" id="psv">${t?markScored(l.sv,t.marks):markNew(l.sv,d.unit)}</div><div class="tr hint">${esc(l.en)}</div>
-  ${t?(t.s==null?`<p class="heard"><b>Recorded.</b> This browser couldn’t score it: scoring needs speech recognition (Chrome, Edge or Safari, online).</p>`:`<div class="row" style="margin-top:8px;align-items:baseline"><span class="big-score" style="color:${grd(t.s)[1]}">${t.s}%</span><b style="color:${grd(t.s)[1]}">${grd(t.s)[0]}</b></div><p class="heard">Heard: “${esc(t.heard)||"nothing"}”</p>`):""}
+  <div class="sv" id="psv">${t?markScored(l.sv,t.marks,t.ws):markNew(l.sv,d.unit)}</div><div class="tr hint">${esc(l.en)}</div>
+  ${t?(t.s==null?`<p class="heard"><b>Recorded, but not marked.</b> ${t.err?esc(t.err):"This browser can’t mark it: add an Azure key under Dialogues, or use Chrome, Edge or Safari online."}</p>`:`<div class="row" style="margin-top:8px;align-items:baseline"><span class="big-score" style="color:${grd(t.s)[1]}">${t.s}%</span><b style="color:${grd(t.s)[1]}">${grd(t.s)[0]}</b>${t.az?`<span class="hint">accuracy ${t.az.acc} · fluency ${t.az.flu} · completeness ${t.az.comp}</span>`:""}</div><p class="heard">${t.by==="azure"?"Marked by Azure pronunciation assessment against this line":"Marked by your browser’s speech recognition"} · heard: “${esc(t.heard)||"nothing"}”${t.az?" · hover a word for its score":""}</p>`):""}
   <div class="lvl" aria-hidden="true"><i id="lvl"></i></div>
   <div class="row"><button class="btn" id="model">▶ Listen</button><button class="btn rec" id="rec">● ${t?"Re-record":"Record"}</button><button class="btn" id="mine" ${t?"":"disabled"}>▶ My take</button></div>
   <div class="row"><button class="btn sm" id="prev" ${j?"":"disabled"}>← Previous</button><span style="flex:1"></span><button class="btn sm pri" id="nextl" ${t?"":"disabled"}>${j===d.lines.length-1?"Finish ✓":"Next line →"}</button></div>
@@ -263,23 +281,54 @@ function drawPractice(){
  $("mine").onclick=()=>{if(t)play(URL.createObjectURL(t.blob),"")};
  $("prev").onclick=()=>{stopAll();P.j--;drawPractice()};
  $("nextl").onclick=()=>{stopAll();if(j===d.lines.length-1)finishPractice();else{P.j++;drawPractice();setTimeout(()=>$("model")?.click(),250)}};
- $("rec").onclick=()=>recording?stopRec():record(l.sv);
+ $("rec").onclick=()=>recording?stopRec():record();
 }
 let recording=false,rec=null,recog=null,meterRAF=0,silenceT=0;
 function stopRec(){if(rec&&rec.state!=="inactive")rec.stop();try{recog&&recog.stop()}catch(e){}cancelAnimationFrame(meterRAF);clearTimeout(silenceT)}
-async function record(target){
+/* ---------- Azure pronunciation assessment (key stays in this browser only) ---------- */
+const AZK="s100-azure";
+const azGet=()=>{try{const x=JSON.parse(localStorage.getItem(AZK));return x&&x.key&&x.region?x:null}catch(e){return null}};
+let sdkP=null;
+function loadSDK(){if(window.SpeechSDK)return Promise.resolve();if(sdkP)return sdkP;
+ const vs=["1.44.0","1.41.0","1.38.0"];sdkP=(async()=>{for(const v of vs){try{await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src=`https://cdn.jsdelivr.net/npm/microsoft-cognitiveservices-speech-sdk@${v}/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js`;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});if(window.SpeechSDK)return}catch(e){}}throw new Error("Couldn’t load Azure’s speech library.")})();sdkP.catch(()=>{sdkP=null});return sdkP}
+async function toPCM16(blob){const ac=new (window.AudioContext||window.webkitAudioContext)();const buf=await ac.decodeAudioData(await blob.arrayBuffer());try{ac.close()}catch(e){}
+ const len=Math.ceil((buf.duration+.6)*16000),oc=new OfflineAudioContext(1,len,16000),src=oc.createBufferSource();src.buffer=buf;src.connect(oc.destination);src.start(.1);const r=await oc.startRendering();
+ const f=r.getChannelData(0),o=new Int16Array(f.length);for(let i=0;i<f.length;i++)o[i]=Math.max(-1,Math.min(1,f[i]))*32767;return o.buffer}
+async function azureAssess(blob,ref){const az=azGet();if(!az)throw new Error("No Azure key saved.");await loadSDK();const sdk=window.SpeechSDK;
+ const pcm=await toPCM16(blob);const cfg=sdk.SpeechConfig.fromSubscription(az.key,az.region);cfg.speechRecognitionLanguage="sv-SE";
+ const ps=sdk.AudioInputStream.createPushStream(sdk.AudioStreamFormat.getWaveFormatPCM(16000,16,1));ps.write(pcm);ps.close();
+ const rec=new sdk.SpeechRecognizer(cfg,sdk.AudioConfig.fromStreamInput(ps));
+ const pa=new sdk.PronunciationAssessmentConfig(ref,sdk.PronunciationAssessmentGradingSystem.HundredMark,sdk.PronunciationAssessmentGranularity.Phoneme,true);pa.applyTo(rec);
+ const result=await new Promise((res,rej)=>rec.recognizeOnceAsync(res,rej));try{rec.close()}catch(e){}
+ if(result.reason===sdk.ResultReason.Canceled){const c=sdk.CancellationDetails.fromResult(result);throw new Error(c.errorDetails||"Azure cancelled the request.")}
+ const T=(ref.match(/\p{L}+/gu)||[]).map(x=>x.toLowerCase());
+ if(result.reason!==sdk.ResultReason.RecognizedSpeech)return{s:0,marks:T.map(()=>"miss"),ws:T.map(()=>0),heard:"",az:{acc:0,flu:0,comp:0}};
+ const j=JSON.parse(result.properties.getProperty(sdk.PropertyId.SpeechServiceResponse_JsonResult));const nb=(j.NBest||[])[0]||{};const P=nb.PronunciationAssessment||{};
+ const words=(nb.Words||[]).filter(w=>(w.PronunciationAssessment||{}).ErrorType!=="Insertion");
+ const marks=[],ws=[];let k=0;
+ for(const t of T){let hit=-1;for(let q=k;q<Math.min(words.length,k+3);q++){const a=String(words[q].Word||"").toLowerCase();if(a===t||(a.length>2&&1-lev(a,t)/Math.max(a.length,t.length)>=.6)){hit=q;break}}
+  if(hit<0){marks.push("miss");ws.push(0);continue}k=hit+1;const pw=words[hit].PronunciationAssessment||{},acc=Math.round(pw.AccuracyScore??0);
+  ws.push(pw.ErrorType==="Omission"?0:acc);marks.push(pw.ErrorType==="Omission"?"miss":acc>=80&&pw.ErrorType!=="Mispronunciation"?"ok":acc>=60?"near":"miss")}
+ const score=Math.round(P.PronScore??((P.AccuracyScore||0)*.6+(P.FluencyScore||0)*.2+(P.CompletenessScore||0)*.2));
+ return{s:score,marks,ws,heard:result.text||nb.Display||"",az:{acc:Math.round(P.AccuracyScore||0),flu:Math.round(P.FluencyScore||0),comp:Math.round(P.CompletenessScore||0)}}}
+
+async function record(){
  stopAudio();let stream;try{stream=await getMic()}catch(e){$("pstat").textContent="Microphone blocked.";return}
- const chunks=[],alts=[];let heard=null,recDone=false,recogDone=!SR,srFail=!SR;
+ const dd=P.d,jj=P.j,target=dd.lines[jj].sv,useAz=!!azGet(),useSR=!useAz&&!!SR; // the line is fixed when you press Record
+ const chunks=[],alts=[];let recDone=false,recogDone=!useSR,srFail=!useSR;
  rec=new MediaRecorder(stream);rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
- const finish=()=>{if(!recDone||!recogDone)return;const blob=new Blob(chunks,{type:rec.mimeType||"audio/webm"});
-  const sc=!srFail?scoreLine(target,alts.length?alts:[""]):{s:null,marks:norm(target).map(()=>""),heard:null};
-  P.takes[P.j]={blob,s:sc.s,marks:sc.marks,heard:!srFail?(sc.heard??""):null};recording=false;drawPractice();setTimeout(()=>play(URL.createObjectURL(blob),""),150)};
+ const finish=async()=>{if(!recDone||!recogDone)return;recDone=false;const blob=new Blob(chunks,{type:rec.mimeType||"audio/webm"});recording=false;
+  let take;
+  if(useAz){if(P&&P.d===dd&&P.j===jj){$("pstat").textContent="Marking with Azure…";$("rec").disabled=true}
+   try{take={blob,...await azureAssess(blob,target),by:"azure"}}catch(e){take={blob,s:null,marks:(target.match(/\p{L}+/gu)||[]).map(()=>""),heard:null,by:"azure",err:String(e.message||e)}}}
+  else{const sc=!srFail?scoreLine(target,alts.length?alts:[""]):{s:null,marks:norm(target).map(()=>""),heard:null};take={blob,s:sc.s,marks:sc.marks,heard:!srFail?(sc.heard??""):null,by:"browser"}}
+  take.line=jj;take.ref=target;
+  if(P&&P.d===dd){P.takes[jj]=take;if(P.j===jj){drawPractice();setTimeout(()=>play(URL.createObjectURL(blob),""),150)}}};
  rec.onstop=()=>{recDone=true;finish()};
- if(SR){recog=new SR();recog.lang="sv-SE";recog.interimResults=false;recog.maxAlternatives=5;recog.continuous=false;
+ if(useSR){recog=new SR();recog.lang="sv-SE";recog.interimResults=false;recog.maxAlternatives=5;recog.continuous=false;
   recog.onresult=e=>{for(const r of e.results){for(let k=0;k<r.length;k++)alts.push(r[k].transcript)}};
   recog.onend=()=>{recogDone=true;if(rec.state!=="inactive")rec.stop();finish()};recog.onerror=e=>{if(/network|not-allowed|service-not-allowed|language-not-supported/.test(e.error))srFail=true};try{recog.start()}catch(e){recogDone=true}}
  rec.start();recording=true;$("rec").textContent="■ Stop";$("pstat").textContent="Recording… say the line.";
- // level meter + auto stop after silence
  try{const ac=new (window.AudioContext||window.webkitAudioContext)(),src=ac.createMediaStreamSource(stream),an=ac.createAnalyser();an.fftSize=512;src.connect(an);const buf=new Uint8Array(an.fftSize);let spoke=false,quiet=0,t0=performance.now();
   const tick=()=>{an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));const lv=Math.min(1,m/60);const el=$("lvl");if(el)el.style.width=(lv*100)+"%";
    if(lv>.15){spoke=true;quiet=0}else if(spoke)quiet+=16;if((spoke&&quiet>1400)||performance.now()-t0>15000){stopRec();ac.close();return}meterRAF=requestAnimationFrame(tick)};tick()}catch(e){silenceT=setTimeout(stopRec,8000)}
@@ -295,7 +344,7 @@ async function showResult(d,lines,saved,total){
  <div class="row" style="align-items:baseline"><span class="big-score" style="color:${G[1]}">${T}</span><b style="color:${G[1]}">${G[0]}</b><span class="hint">total score${S.dlg[d.id]?` · best ${S.dlg[d.id].best}%`:""}</span></div>
  <div class="row"><button class="btn pri" id="playall">▶ Play my whole dialogue</button>${saved?"":`<button class="btn" id="savet">Save this recording</button>`}<button class="btn" id="dlt">Download (.wav)</button><button class="btn" id="again">Try again</button></div>
  <p class="hint" id="rstat" aria-live="polite"></p>
- <div class="script" id="script">${d.lines.map((l,j)=>{const t=lines[j];return `<div class="dl" id="l${j}"><span class="who ${l.sp}">${l.sp}</span><div><div class="sv">${t?markScored(l.sv,t.marks||[]):esc(l.sv)}</div><div class="tr">${esc(l.en)}</div></div><span class="sc" style="color:${t&&t.s!=null?grd(t.s)[1]:"var(--mute)"}">${t&&t.s!=null?t.s+"%":"–"}</span></div>`}).join("")}</div>`;
+ <div class="script" id="script">${d.lines.map((l,j)=>{const t=lines[j];return `<div class="dl" id="l${j}"><span class="who ${l.sp}">${l.sp}</span><div><div class="sv">${t?markScored(l.sv,t.marks||[],t.ws):esc(l.sv)}</div><div class="tr">${esc(l.en)}</div></div><span class="sc" style="color:${t&&t.s!=null?grd(t.s)[1]:"var(--mute)"}">${t&&t.s!=null?t.s+"%":"–"}</span></div>`}).join("")}</div>`;
  $("back").onclick=()=>{stopAll();drawDlgList()};$("again").onclick=()=>startPractice(d);
  $("playall").onclick=async()=>{const me=++lrun;for(let j=0;j<lines.length;j++){if(me!==lrun)return;if(!lines[j])continue;cueLine(j);await play(URL.createObjectURL(lines[j].blob),"");await wait(250)}if(me===lrun)cueLine(-1)};
  $("dlt").onclick=()=>downloadTake(lines.filter(Boolean).map(t=>t.blob),d.id);
