@@ -218,14 +218,14 @@ async function drawDlgList(){
  `+`<p class="sub" style="margin-top:0">A short story for every 25 words. Each one mostly uses its own 25 words plus words from earlier units; in each story, that unit’s new words are underlined. Listen first, then speak every line yourself.</p>
  <div class="dlist" style="margin-top:16px">${DL.map(d=>{const u=d.unit,ws=W.filter(w=>w.unit===u),k=ws.filter(w=>st(W.indexOf(w))).length,r=S.dlg[d.id];
   return `<button class="dcard" data-d="${d.id}"><i>Story ${DL.indexOf(d)+1} · words ${u*25+1}–${u*25+25}</i><b>${esc(d.title)}</b><i>${esc(d.en)} · ${d.lines.length} lines</i><div class="meter"><i style="width:${k*4}%"></i></div><i>${k}/25 words started${r?` · best score ${r.best}%`:""}</i></button>`}).join("")}</div>
- ${takes.length?`<h3 style="margin-top:26px">Your saved recordings</h3><div id="takes">${takes.sort((a,b)=>b.ts-a.ts).map(t=>{const d=DL.find(x=>x.id===t.dlg);return `<div class="sw" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 200px">${esc(d?d.title:t.dlg)} · ${t.score}${t.score==="–"?"":"%"}<small class="hint" style="display:block;font-weight:400">${new Date(t.ts).toLocaleString()}</small></b><button class="say" data-play="${t.id}">▶ Play</button><button class="say" data-dl="${t.id}">Download</button><button class="say" data-del="${t.id}">Delete</button></div>`}).join("")}</div>`:""}`;
+ ${takes.length?`<h3 style="margin-top:26px">Your saved recordings</h3><div id="takes">${takes.sort((a,b)=>b.ts-a.ts).map(t=>{const d=DL.find(x=>x.id===t.dlg);return `<div class="sw" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 200px">${esc(d?d.title:t.dlg)}${t.role&&t.role!=="all"?` (${esc(t.role)}’s part)`:""} · ${t.score}${t.score==="–"?"":"%"}<small class="hint" style="display:block;font-weight:400">${new Date(t.ts).toLocaleString()}</small></b><button class="say" data-play="${t.id}">▶ Play</button><button class="say" data-dl="${t.id}">Download</button><button class="say" data-del="${t.id}">Delete</button></div>`}).join("")}</div>`:""}`;
  $("dlgbox").querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>openDlg(b.dataset.d));
  $("azSave").onclick=()=>{const k=$("azKey").value.trim(),r=$("azReg").value.trim().toLowerCase().replace(/\s+/g,"");const cur=azGet();if(!k&&!cur){$("azOut").textContent="Paste your key first.";return}
   try{localStorage.setItem(AZK,JSON.stringify({key:k||cur.key,region:r||"westeurope"}))}catch(e){$("azOut").textContent="This browser won’t store the key.";return}drawDlgList().then(()=>{$("azOut").textContent="Saved. Press Test the marking to check it.";document.querySelector(".azbox").open=true})};
  if($("azDel"))$("azDel").onclick=()=>{try{localStorage.removeItem(AZK)}catch(e){}drawDlgList()};
  $("azTest").onclick=()=>azSelfTest(DL.find(d=>d.id===$("azDlg").value));
- $("dlgbox").querySelectorAll("[data-play]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.play);if(t)showResult(DL.find(x=>x.id===t.dlg),t.lines.map(l=>({blob:l.blob,s:l.s,marks:l.marks})),true)});
- $("dlgbox").querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.dl);if(t)downloadTake(t.lines.map(l=>l.blob),t.dlg)});
+ $("dlgbox").querySelectorAll("[data-play]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.play);if(t)showResult(DL.find(x=>x.id===t.dlg),t.lines.map(l=>l&&l.blob&&l.blob.size?l:null),true,undefined,t.role||"all")});
+ $("dlgbox").querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{const t=(await getTakes()).find(x=>x.id===b.dataset.dl);if(t){const d=DL.find(x=>x.id===t.dlg);downloadTake(await seqBlobs(d,t.lines.map(l=>l&&l.blob&&l.blob.size?l:null),t.role||"all"),t.dlg)}});
  $("dlgbox").querySelectorAll("[data-del]").forEach(b=>b.onclick=async e=>{if(b.dataset.c){await delTake(b.dataset.del);drawDlgList()}else{b.dataset.c=1;b.textContent="Tap again to delete"}});
 }
 async function azSelfTest(d){const out=$("azOut");$("azTest").disabled=true;
@@ -270,32 +270,50 @@ function openDlg(id){
 function cueLine(j){document.querySelectorAll("#script .msg, #script .dl").forEach((x,k)=>x.classList.toggle("cur",k===j));if(j>=0)$("l"+j)?.scrollIntoView({block:"nearest",behavior:"smooth"})}
 function stopAll(){lrun++;stopAudio();stopRec()}
 
-async function startPractice(d){
- stopAll();
- if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){practiceBlocked(d,"This browser can’t record audio.");return}
- try{await getMic()}catch(e){practiceBlocked(d,location.hostname.endsWith("claude.ai")||location.hostname.includes("claudeusercontent")?"Claude pages can’t use the microphone.":"Microphone access was blocked. Allow it in your browser’s address bar, then try again.");return}
- P={d,j:0,takes:d.lines.map(()=>null)};drawPractice();
-}
-function practiceBlocked(d,why){$("dlgbox").innerHTML=storyHead(d,"speak");bindStoryHead(d);$("dlgbox").insertAdjacentHTML("beforeend",`<div class="notice"><b>${esc(why)}</b> ${window.PRACTICE_URL&&location.href.indexOf(window.PRACTICE_URL)!==0?`Open the practice site to record and get scored: <a href="${window.PRACTICE_URL}#dlg" target="_blank" rel="noopener">${window.PRACTICE_URL.replace("https://","")}</a>`:""}</div>`)}
-function drawPractice(){
- const d=P.d,j=P.j,l=d.lines[j],t=P.takes[j];
- $("dlgbox").innerHTML=storyHead(d,"speak")+`
- <div class="qinfo" style="margin-top:14px"><span>Line ${j+1} of ${d.lines.length} · ${l.sp}</span><span>${P.takes.filter(Boolean).length} recorded</span></div>
- <div class="qbar"><i style="width:${j/d.lines.length*100}%"></i></div>
- <div class="prac"><span class="who ${l.sp}" style="font-weight:800">${l.sp}</span>
-  <div class="sv" id="psv">${t?markScored(l.sv,t.marks,t.ws):wordsHtml(l.sv,d.unit)}</div><div class="tr hint">${esc(l.en)}</div>
-  ${t?(t.s==null?`<p class="heard"><b>Recorded, but not marked.</b> ${t.err?esc(t.err):"This browser can’t mark it: add an Azure key under Dialogues, or use Chrome, Edge or Safari online."}</p>`:`<div class="row" style="margin-top:8px;align-items:baseline"><span class="big-score" style="color:${grd(t.s)[1]}">${t.s}%</span><b style="color:${grd(t.s)[1]}">${grd(t.s)[0]}</b>${t.az?`<span class="hint">accuracy ${t.az.acc} · fluency ${t.az.flu} · completeness ${t.az.comp}</span>`:""}</div><p class="heard">${t.by==="azure"?"Marked by Azure pronunciation assessment against this line":"Marked by your browser’s speech recognition"} · heard: “${esc(t.heard)||"nothing"}”${t.az?" · hover a word for its score":""}</p>`):""}
-  <div class="lvl" aria-hidden="true"><i id="lvl"></i></div>
-  <div class="row"><button class="btn" id="model">▶ Listen</button><button class="btn rec" id="rec">● ${t?"Re-record":"Record"}</button><button class="btn" id="mine" ${t?"":"disabled"}>▶ My take</button></div>
-  <div class="row"><button class="btn sm" id="prev" ${j?"":"disabled"}>← Previous</button><span style="flex:1"></span><button class="btn sm pri" id="nextl" ${t?"":"disabled"}>${j===d.lines.length-1?"Finish ✓":"Next line →"}</button></div>
-  <p class="hint" id="pstat" aria-live="polite">${t?"Happy with it? Go on, or re-record.":"Listen, then press Record and say the line. Recording stops by itself when you pause."}</p></div>
- <p class="legend2" style="margin-top:12px"><span class="wd ok">said</span><span class="wd near">nearly</span><span class="wd miss">missed</span></p>`;
+function startPractice(d){
+ stopAll();const sp=[...new Set(d.lines.map(l=>l.sp))];
+ $("dlgbox").innerHTML=storyHead(d,"speak")+`<div class="card2"><h3>How do you want to practise?</h3>
+  <p class="hint" style="font-size:15px">Speak every line, or take one part while the other character’s lines are read to you.</p>
+  <div class="ctrls"><button class="btn pri" data-r="all">Every line</button>${sp.map(n=>`<button class="btn" data-r="${esc(n)}">${esc(n)}’s part</button>`).join("")}</div></div>`;
  bindStoryHead(d);
- $("model").onclick=()=>play(l.a,l.sv);
- $("mine").onclick=()=>{if(t)play(URL.createObjectURL(t.blob),"")};
+ document.querySelectorAll(".card2 [data-r]").forEach(b=>b.onclick=()=>startRole(d,b.dataset.r));
+}
+async function startRole(d,role){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){practiceBlocked(d,"This browser can’t record audio.");return}
+ try{await getMic()}catch(e){practiceBlocked(d,/claude/.test(location.hostname)?"Claude pages can’t use the microphone.":"Microphone access was blocked. Allow it in your browser’s address bar, then try again.");return}
+ P={d,role,j:0,takes:d.lines.map(()=>null),heard:d.lines.map(()=>false),rate:1};drawPractice();
+}
+const mine=(l,role)=>role==="all"||l.sp===role;
+function practiceBlocked(d,why){$("dlgbox").innerHTML=storyHead(d,"speak");bindStoryHead(d);$("dlgbox").insertAdjacentHTML("beforeend",`<div class="notice"><b>${esc(why)}</b> ${window.PRACTICE_URL&&location.href.indexOf(window.PRACTICE_URL)!==0?`Open the practice site to record and get scored: <a href="${window.PRACTICE_URL}#dlg" target="_blank" rel="noopener">${window.PRACTICE_URL.replace("https://","")}</a>`:""}</div>`)}
+function scoreHtml(t){if(!t)return"";
+ if(t.s==null)return `<p class="heard"><b>Recorded, but not marked.</b> ${t.err?esc(t.err):"This browser can’t mark it: add an Azure key under Stories, or use Chrome, Edge or Safari online."}</p>`;
+ return `<div class="row" style="margin-top:4px;align-items:baseline"><span class="big-score" style="color:${grd(t.s)[1]}">${t.s}%</span><b style="color:${grd(t.s)[1]}">${grd(t.s)[0]}</b>${t.az?`<span class="hint">accuracy ${t.az.acc} · fluency ${t.az.flu} · completeness ${t.az.comp}</span>`:""}</div>
+ <p class="heard">${t.by==="azure"?"Marked by Azure pronunciation assessment against this line":"Marked by your browser’s speech recognition"} · heard: “${esc(t.heard)||"nothing"}”${t.az?" · hover a word for its score":""}</p>
+ <p class="legend2"><span class="wd ok">said</span><span class="wd near">nearly</span><span class="wd miss">missed</span></p>`}
+function drawPractice(){
+ const d=P.d,j=P.j,l=d.lines[j],t=P.takes[j],my=mine(l,P.role),last=j===d.lines.length-1,first=d.lines[0].sp;
+ const side=l.sp===first?"a":"b",ready=my?!!t:P.heard[j];
+ $("dlgbox").innerHTML=storyHead(d,"speak")+`<div class="dstage">
+  <div class="dprog">${d.lines.map((x,k)=>`<i class="${k<j||(k===j&&ready)?"pc":""}${k===j?" now":""}${mine(x,P.role)?"":" them"}"></i>`).join("")}</div>
+  <div class="hint" style="margin:0">Line ${j+1} of ${d.lines.length} · ${my?`<b style="color:var(--good)">Your turn: say this line</b>`:`<b style="color:var(--blue)">Listen: ${esc(l.sp)}’s line</b>`}</div>
+  <div class="msg ${side}" style="cursor:default;max-width:100%"><span class="av ${l.sp==="Maja"?"a":"b"}">${esc(l.sp[0])}</span><div class="bub"><div class="sp">${esc(l.sp)}</div><div class="bigline" id="psv">${t?markScored(l.sv,t.marks,t.ws):wordsHtml(l.sv,d.unit)}</div><div class="en">${esc(l.en)}</div></div></div>
+  <div class="ctrls"><button class="btn" id="model">▶ Listen</button><span class="seg" id="prate"><button data-v="slow" aria-pressed="${P.rate<1}">Slow</button><button data-v="normal" aria-pressed="${P.rate===1}">Normal</button></span>${my?`<button class="btn rec" id="rec">● ${t?"Record again":"Record"}</button><button class="btn" id="mine" ${t?"":"disabled"}>▶ My recording</button>`:""}</div>
+  ${my?`<div class="lvl" aria-hidden="true"><i id="lvl"></i></div>`:""}
+  <div id="sc">${my?(t?scoreHtml(t)+`<p class="hint" id="pstat" aria-live="polite">Happy with it? Go on, or record again.</p>`:`<p class="hint" id="pstat" aria-live="polite">Listen, then press <b>Record</b> and say the line. Recording stops by itself when you pause.</p>`):`<p class="hint" id="pstat" aria-live="polite">${P.heard[j]?"Your turn is next.":"Playing "+esc(l.sp)+"’s line…"}</p>`}</div>
+  <div class="gloss" id="gloss">Hover over or tap a word to see what it means.</div>
+  <div class="ctrls" style="justify-content:space-between"><button class="btn" id="prev" ${j?"":"disabled"}>← Back</button><button class="btn pri" id="nextl" ${ready?"":"disabled"}>${last?"Finish ✓":"Next line →"}</button></div>
+ </div>`;
+ bindStoryHead(d);
+ const gl=$("gloss"),line=$("psv");const tip=e=>{const w=e.target.closest(".wd");if(w&&w.dataset.tip)gl.textContent=w.dataset.tip;else if(w&&w.title)gl.textContent=w.textContent+": "+w.title};
+ line.addEventListener("mouseover",tip);line.addEventListener("click",tip);
+ document.querySelectorAll("#prate button").forEach(b=>b.onclick=()=>{P.rate=b.dataset.v==="slow"?.75:1;document.querySelectorAll("#prate button").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+ $("model").onclick=()=>play(l.a,l.sv,P.rate);
+ if($("mine"))$("mine").onclick=()=>{if(t)play(URL.createObjectURL(t.blob),"")};
  $("prev").onclick=()=>{stopAll();P.j--;drawPractice()};
- $("nextl").onclick=()=>{stopAll();if(j===d.lines.length-1)finishPractice();else{P.j++;drawPractice();setTimeout(()=>$("model")?.click(),250)}};
- $("rec").onclick=()=>recording?stopRec():record();
+ const go=()=>{stopAll();if(last)finishPractice();else{P.j++;drawPractice();const nl=d.lines[P.j];if(mine(nl,P.role))setTimeout(()=>$("model")?.click(),250)}};
+ $("nextl").onclick=go;
+ if($("rec"))$("rec").onclick=()=>recording?stopRec():record();
+ if(!my&&!P.heard[j]){const me=++lrun,jj=j;play(l.a,l.sv,P.rate).then(()=>{if(me!==lrun||!P||P.j!==jj)return;P.heard[jj]=true;setTimeout(()=>{if(me===lrun&&P&&P.j===jj)go()},500)})}
 }
 let recording=false,rec=null,recog=null,meterRAF=0,silenceT=0;
 function stopRec(){if(rec&&rec.state!=="inactive")rec.stop();try{recog&&recog.stop()}catch(e){}cancelAnimationFrame(meterRAF);clearTimeout(silenceT)}
@@ -347,22 +365,24 @@ async function record(){
   const tick=()=>{an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));const lv=Math.min(1,m/60);const el=$("lvl");if(el)el.style.width=(lv*100)+"%";
    if(lv>.15){spoke=true;quiet=0}else if(spoke)quiet+=16;if((spoke&&quiet>1400)||performance.now()-t0>15000){stopRec();ac.close();return}meterRAF=requestAnimationFrame(tick)};tick()}catch(e){silenceT=setTimeout(stopRec,8000)}
 }
-const avg=lines=>{const sc=lines.filter(t=>t&&t.s!=null);return sc.length?Math.round(sc.reduce((a,t)=>a+t.s,0)/lines.length):null};
-function finishPractice(){const d=P.d,lines=P.takes;const total=avg(lines);
+const avg=(lines,d,role)=>{const idx=d.lines.map((l,k)=>k).filter(k=>mine(d.lines[k],role||"all"));const sc=idx.map(k=>lines[k]).filter(t=>t&&t.s!=null);return sc.length?Math.round(sc.reduce((a,t)=>a+t.s,0)/idx.length):null};
+function finishPractice(){const d=P.d,lines=P.takes,role=P.role;const total=avg(lines,d,role);
  if(total!=null){const r=S.dlg[d.id]||{best:0,n:0};r.best=Math.max(r.best,total);r.last=total;r.n++;S.dlg[d.id]=r;save()}
- showResult(d,lines,false,total)}
-async function showResult(d,lines,saved,total){
- total=total===undefined?avg(lines):total;const T=total==null?"–":total+"%",G=total==null?["Not scored","var(--mute)"]:grd(total);
- $("dlgbox").innerHTML=`<button class="say" id="back">← All dialogues</button>
- <h2 style="margin-top:14px">${esc(d.title)}: your version</h2>
- <div class="row" style="align-items:baseline"><span class="big-score" style="color:${G[1]}">${T}</span><b style="color:${G[1]}">${G[0]}</b><span class="hint">total score${S.dlg[d.id]?` · best ${S.dlg[d.id].best}%`:""}</span></div>
- <div class="row"><button class="btn pri" id="playall">▶ Play my whole dialogue</button>${saved?"":`<button class="btn" id="savet">Save this recording</button>`}<button class="btn" id="dlt">Download (.wav)</button><button class="btn" id="again">Try again</button></div>
- <p class="hint" id="rstat" aria-live="polite"></p>
- <div class="script" id="script">${d.lines.map((l,j)=>{const t=lines[j];return `<div class="dl" id="l${j}"><span class="who ${l.sp}">${l.sp}</span><div><div class="sv">${t?markScored(l.sv,t.marks||[],t.ws):esc(l.sv)}</div><div class="tr">${esc(l.en)}</div></div><span class="sc" style="color:${t&&t.s!=null?grd(t.s)[1]:"var(--mute)"}">${t&&t.s!=null?t.s+"%":"–"}</span></div>`}).join("")}</div>`;
- $("back").onclick=()=>{stopAll();drawDlgList()};$("again").onclick=()=>startPractice(d);
- $("playall").onclick=async()=>{const me=++lrun;for(let j=0;j<lines.length;j++){if(me!==lrun)return;if(!lines[j])continue;cueLine(j);await play(URL.createObjectURL(lines[j].blob),"");await wait(250)}if(me===lrun)cueLine(-1)};
- $("dlt").onclick=()=>downloadTake(lines.filter(Boolean).map(t=>t.blob),d.id);
- const sv=$("savet");if(sv)sv.onclick=async()=>{const ok=await putTake({id:d.id+"-"+now(),dlg:d.id,ts:now(),score:total??"–",lines:lines.map(t=>t?{blob:t.blob,s:t.s,marks:t.marks}:{blob:new Blob(),s:0,marks:[]})});$("rstat").textContent=ok?"Saved in this browser. Find it under Dialogues → Your saved recordings.":"Couldn’t save in this browser; use Download instead.";if(ok)sv.disabled=true};
+ showResult(d,lines,false,total,role)}
+async function seqBlobs(d,lines,role){const out=[];for(let k=0;k<d.lines.length;k++){if(lines[k]&&lines[k].blob&&lines[k].blob.size)out.push(lines[k].blob);else if(!mine(d.lines[k],role||"all")){try{out.push(await (await fetch(d.lines[k].a)).blob())}catch(e){}}}return out}
+async function showResult(d,lines,saved,total,role){role=role||"all";
+ total=total===undefined?avg(lines,d,role):total;const T=total==null?"–":total+"%",G=total==null?["Not scored","var(--mute)"]:grd(total);
+ const first=d.lines[0].sp;
+ $("dlgbox").innerHTML=storyHead(d,"speak")+`<div class="dstage">
+ <h3 style="margin:0">Your version${role==="all"?"":` · ${esc(role)}’s part`}</h3>
+ <div class="row" style="align-items:baseline;margin-top:4px"><span class="big-score" style="color:${G[1]}">${T}</span><b style="color:${G[1]}">${G[0]}</b><span class="hint">total score${S.dlg[d.id]?` · best ${S.dlg[d.id].best}%`:""}</span></div>
+ <div class="ctrls"><button class="btn pri" id="playall">▶ Play the whole dialogue</button>${saved?"":`<button class="btn" id="savet">Save this recording</button>`}<button class="btn" id="dlt">Download (.wav)</button><button class="btn" id="again">Try again</button></div>
+ <p class="hint" id="rstat" aria-live="polite">${role==="all"?"Plays every line in your voice.":"Plays your lines in your voice and the other part as recorded."}</p>
+ <div class="chat" id="script">${d.lines.map((l,j)=>{const t=lines[j],side=l.sp===first?"a":"b",my=mine(l,role);return `<div class="msg ${side}" id="l${j}" style="cursor:default"><span class="av ${l.sp==="Maja"?"a":"b"}">${esc(l.sp[0])}</span><div class="bub"><div class="sp">${esc(l.sp)}${my?` · <b style="color:${t&&t.s!=null?grd(t.s)[1]:"var(--mute)"}">${t&&t.s!=null?t.s+"%":"not marked"}</b>`:" · (read to you)"}</div><div class="dl2">${t?markScored(l.sv,t.marks||[],t.ws):esc(l.sv)}</div><div class="en">${esc(l.en)}</div></div></div>`}).join("")}</div></div>`;
+ bindStoryHead(d);$("again").onclick=()=>startPractice(d);
+ $("playall").onclick=async()=>{const me=++lrun;for(let j=0;j<d.lines.length;j++){if(me!==lrun)return;const t=lines[j];const src=t&&t.blob&&t.blob.size?URL.createObjectURL(t.blob):(!mine(d.lines[j],role)?d.lines[j].a:null);if(!src)continue;cueLine(j);await play(src,"");await wait(250)}if(me===lrun)cueLine(-1)};
+ $("dlt").onclick=async()=>downloadTake(await seqBlobs(d,lines,role),d.id);
+ const sv=$("savet");if(sv)sv.onclick=async()=>{const ok=await putTake({id:d.id+"-"+now(),dlg:d.id,role,ts:now(),score:total??"–",lines:lines.map(t=>t?{blob:t.blob,s:t.s,marks:t.marks,ws:t.ws,az:t.az,by:t.by,heard:t.heard}:null)});$("rstat").textContent=ok?"Saved in this browser. Find it under Stories → Your saved recordings.":"Couldn’t save in this browser; use Download instead.";if(ok)sv.disabled=true};
 }
 async function downloadTake(blobs,name){
  try{const ac=new (window.AudioContext||window.webkitAudioContext)();const bufs=[];for(const b of blobs){if(!b.size)continue;bufs.push(await ac.decodeAudioData(await b.arrayBuffer()))}
