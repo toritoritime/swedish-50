@@ -22,6 +22,11 @@ function save(){S.t=now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(
 
 /* ---------- spaced repetition (SM-2 style) ---------- */
 const st=i=>S.words[W[i].w];
+const allLearnt100=()=>W.slice(0,100).every((w,i)=>/lnt|mst/.test(status(i)));
+const allMastered100=()=>W.slice(0,100).every((w,i)=>status(i)==="mst");
+const open2=()=>{if(!S.unlock2&&allLearnt100()){S.unlock2=now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}return!!S.unlock2};
+const openMod=()=>{if(!S.unlockM&&allMastered100()){S.unlockM=now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}return!!S.unlockM};
+const avail=i=>i<100||open2();const NW=()=>open2()?W.length:100;
 function status(i){const s=st(i);if(!s)return"new";if(s.i>=21)return"mst";if(s.i>=3)return"lnt";return"lrn"}
 function isDue(i){const s=st(i);return s&&s.d<=now()}
 function next(s,q){ // q: 0 again, 1 hard, 2 good, 3 easy
@@ -35,43 +40,52 @@ function grade(i,q){S.words[W[i].w]=next(st(i),q);if(!wasSeen[i]){wasSeen[i]=1}s
 const wasSeen={};
 
 function drawStats(){
- const c={new:0,lrn:0,lnt:0,mst:0};W.forEach((_,i)=>c[status(i)]++);const due=W.filter((_,i)=>isDue(i)).length;const studied=100-c.new;
+ const N=NW(),c={new:0,lrn:0,lnt:0,mst:0};for(let i=0;i<N;i++)c[status(i)]++;const due=W.filter((_,i)=>i<N&&isDue(i)).length;const studied=N-c.new,pc=x=>Math.round(x/N*100);
  if(S.daily.d!==today())S.daily={d:today(),n:0};const td=Math.min(100,Math.round(S.daily.n/S.perDay*100));
  const row=(lab,p,txt)=>`<div class="bar"><div class="b" role="img" aria-label="${lab} ${txt}"><i style="width:${p}%"></i></div><span>${lab}: ${txt}</span></div>`;
- $("bars").innerHTML=row("Studied",studied,studied+"%")+row("Learnt",c.lnt+c.mst,(c.lnt+c.mst)+"%")+row("Mastered",c.mst,c.mst+"%")+row("Today",td,`${Math.min(S.daily.n,S.perDay)}/${S.perDay} new`)+`<div class="hint" style="font:400 13px var(--sans);margin-top:2px">${c.lrn} learning · ${due} due now</div>`;
- $("strip").innerHTML="";$("stats").innerHTML="";
+ $("bars").innerHTML=row("Studied",pc(studied),pc(studied)+"%")+row("Learnt",pc(c.lnt+c.mst),pc(c.lnt+c.mst)+"%")+row("Mastered",pc(c.mst),pc(c.mst)+"%")+row("Today",td,`${Math.min(S.daily.n,S.perDay)}/${S.perDay} new`)+`<div class="hint" style="font-size:13px;margin-top:2px">${N} words · ${c.lrn} learning · ${due} due now</div>`;
+ $("stats").innerHTML=[["new","Not started",c.new],["lrn","Learning",c.lrn],["lnt","Learnt",c.lnt],["mst","Mastered",c.mst]].map(([k,l,n])=>`<div class="gstat"><b>${n}</b><span><i class="dot" style="background:${ST[k][1]}"></i>${l}</span></div>`).join("")+`<div class="gstat"><b>${due}</b><span>Due now</span></div>`;
+ $("strip").innerHTML=["mst","lnt","lrn","new"].map(k=>`<i style="width:${c[k]/N*100}%;background:${ST[k][1]}"></i>`).join("");
+ const l100=W.slice(0,100).filter((_,i)=>/lnt|mst/.test(status(i))).length,m100=W.slice(0,100).filter((_,i)=>status(i)==="mst").length;
+ $("unlock").innerHTML=open2()?(openMod()?`<b>Everything is open.</b> Words 101–200 and the clip questions are unlocked.`:`<b>Words 101–200 are open.</b> Clip questions open when all of the first 100 are mastered (${m100}/100).`):`<b>Words 101–200</b> open when all of the first 100 are learnt: ${l100}/100 so far.`;
+ const hc=(v,t,d,lock)=>`<button class="hcard${lock?" locked":""}" data-go="${v}"><b>${t}</b><span>${d}</span></button>`;
+ $("homego").innerHTML=hc("learn","Learn",`${due} due now · ${Math.max(0,S.perDay-S.daily.n)} new words left today`)+hc("hear","Hear them spoken","Athina says each word in real sentences")+hc("dlg","Stories","Four short stories to listen to and speak")+hc("say","Say it","Shadow each word and phrase")+hc("quiz","Quiz",`Level ${myLevelSafe()} · multiple choice, typed and spoken`)+hc("mod","Clip questions",openMod()?"Watch Athina, answer in Swedish":`Opens when the first 100 are mastered (${m100}/100)`,!openMod());
+ document.querySelectorAll("#homego [data-go]").forEach(b=>b.onclick=()=>{tab(b.dataset.go);window.scrollTo({top:0,behavior:"smooth"})});
+ try{unitOpts()}catch(e){}
 }
+const myLevelSafe=()=>{try{return myLevel()+1}catch(e){return 1}};
 
 /* ---------- learn (cards) ---------- */
 let cur=-1,flipped=false;
 function newLeft(){if(S.daily.d!==today())S.daily={d:today(),n:0};return Math.max(0,S.perDay-S.daily.n)}
 function pickCard(){
  const due=W.map((_,i)=>i).filter(isDue).sort((a,b)=>st(a).d-st(b).d);
- const fresh=W.map((_,i)=>i).filter(i=>!st(i));
+ const fresh=W.map((_,i)=>i).filter(i=>avail(i)&&!st(i));
  const nl=newLeft();
  $("qcount").textContent=`${due.length} due · ${Math.min(nl,fresh.length)} new left today`;
  let i=due[0];if(i===undefined&&nl>0)i=fresh[0];
  if(i===undefined){cur=-1;const soon=W.map((_,k)=>k).filter(k=>st(k)).sort((a,b)=>st(a).d-st(b).d)[0];
-  $("learnbox").innerHTML=`<div class="empty"><b>Bra jobbat! All done for now.</b><p class="sub" style="margin:6px auto 0">${fresh.length?"You’ve met today’s new words. ":"You’ve met all 100 words. "}${soon!==undefined?"Next review in "+ivl(st(soon))+" ("+esc(W[soon].w)+").":""}</p><div class="row" style="justify-content:center"><button class="btn sm pri" id="more">Learn 5 more new words</button><button class="btn sm" id="todlg">Practise a dialogue</button></div></div>`;
+  $("learnbox").innerHTML=`<div class="empty"><b>Bra jobbat! All done for now.</b><p class="sub" style="margin:6px auto 0">${fresh.length?"You’ve met today’s new words. ":open2()?"You’ve met all 200 words. ":"You’ve met all 100 words. Words 101–200 open once all of them are learnt. "}${soon!==undefined?"Next review in "+ivl(st(soon))+" ("+esc(W[soon].w)+").":""}</p><div class="row" style="justify-content:center"><button class="btn sm pri" id="more">Learn 5 more new words</button><button class="btn sm" id="todlg">Practise a dialogue</button></div></div>`;
   $("more").onclick=()=>{S.daily.n-=5;save();pickCard()};$("todlg").onclick=()=>tab("dlg");if(!fresh.length)$("more").remove();return}
  showCard(i);
 }
-function showCard(i){
- cur=i;flipped=false;const w=W[i],p=POS[w.pos]||["Word","#555"],s=st(i),stt=status(i);
+function showCard(i,preview){
+ cur=preview?-2:i;flipped=false;const w=W[i],p=POS[w.pos]||["Word","#555"],s=st(i),stt=status(i);
  $("learnbox").innerHTML=`<div class="stage"><button class="card" id="card" aria-label="Flashcard, tap to flip">
  <div class="face front"><div class="top"><span>No. ${w.n} · unit ${w.unit+1}${s?"":" · <b style=\"color:var(--blue)\">new word</b>"}</span><span class="pill" style="background:${p[1]}">${p[0]}</span></div>
  <div class="big">${esc(w.w)}</div><div class="snd">sounds like ${esc(w.snd)}</div><div class="hint">Tap the card to see the meaning</div></div>
  <div class="face back"><div class="top"><span>${esc(w.w)}</span><span><span class="dot" style="background:${ST[stt][1]};display:inline-block"></span> ${ST[stt][0]}</span></div>
  <div class="en">${esc(w.en)}</div><p class="note">${esc(w.note)}</p><div class="ex"><b>${esc(w.ex)}</b><i>${esc(w.exEn)}</i></div></div></button></div>
- <div class="g" id="grades">${["Again","Hard","Good","Easy"].map((l,q)=>`<button class="q${q}" data-q="${q}" disabled>${l}<small>${ivl(next(s,q))}</small></button>`).join("")}</div>
+ ${preview?`<div class="row"><button class="btn pri" id="backq">← Back to today’s cards</button><span class="hint">Looking only: this doesn’t change the word’s schedule.</span></div>`:`<div class="g" id="grades">${["Again","Hard","Good","Easy"].map((l,q)=>`<button class="q${q}" data-q="${q}" disabled>${l}<small>${ivl(next(s,q))}</small></button>`).join("")}</div>`}
  <div class="row"><button class="say" id="hear">▶ Hear it</button><button class="say" id="hearc">▶ ${esc(w.ch)}</button>${w.clip?`<a class="say" data-clip="${i}" href="${ytl(w.clip.v,w.clip.s)}" target="_blank" rel="noopener">▶ Hear it spoken</a>`:""}<button class="btn sm" id="flipb">Flip</button></div>
  <p class="hint">Keys: space flips, 1–4 grade.</p>`;
  $("card").onclick=flip;$("flipb").onclick=flip;$("hear").onclick=()=>play(w.aw,w.w);$("hearc").onclick=()=>play(w.ac,w.ch);
+ if(preview)$("backq").onclick=()=>{document.querySelectorAll("#list li.cur").forEach(x=>x.classList.remove("cur"));pickCard()};
  document.querySelectorAll("#grades button").forEach(b=>b.onclick=()=>{if(!st(i)){if(S.daily.d!==today())S.daily={d:today(),n:0};S.daily.n++}grade(i,+b.dataset.q)});
 }
 function flip(){flipped=!flipped;$("card").classList.toggle("flip",flipped);if(flipped)document.querySelectorAll("#grades button").forEach(b=>b.disabled=false)}
 $("perday").value=String(S.perDay);$("perday").onchange=e=>{S.perDay=+e.target.value;save();pickCard()};
-document.addEventListener("keydown",e=>{if(!$("v-hear").hidden&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){if(e.key==="ArrowRight")hMove(1);if(e.key==="ArrowLeft")hMove(-1);if(e.key===" "){e.preventDefault();$("pPlay").click()}return}if($("v-learn").hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||cur<0)return;
+document.addEventListener("keydown",e=>{if(cur===-2&&!$("v-learn").hidden&&e.key===" "&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();flip();return}if(!$("v-hear").hidden&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){if(e.key==="ArrowRight")hMove(1);if(e.key==="ArrowLeft")hMove(-1);if(e.key===" "){e.preventDefault();$("pPlay").click()}return}if($("v-learn").hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||cur<0)return;
  if(e.key===" "){e.preventDefault();flip()}if(flipped&&/^[1-4]$/.test(e.key)){const b=document.querySelector(`#grades [data-q="${+e.key-1}"]`);b&&b.click()}});
 
 /* ---------- audio ---------- */
@@ -104,10 +118,12 @@ $("dagain").onclick=()=>{if(lastClip>=0)playClip(lastClip,1)};$("dslow").onclick
 /* ---------- hear them spoken ---------- */
 const HS={i:0,rate:1,loop:false,shadow:false,sub:true,tr:true,spk:"all",unit:-1,run:0};
 let hp=null,hpReady=false,hpPoll=0;
-const hList=()=>W.map((_,i)=>i).filter(i=>W[i].clip&&(HS.unit<0||W[i].unit===HS.unit)&&(HS.spk==="all"||HS.spk==="Athina"));
+const hList=()=>W.map((_,i)=>i).filter(i=>avail(i)&&W[i].clip&&(HS.unit<0||W[i].unit===HS.unit)&&(HS.spk==="all"||HS.spk==="Athina"));
 const bold=(t,w)=>esc(t).replace(wre(w),"$1<b>$2</b>");
 const mmss2=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
-function hShow(){const L=hList();if(!L.length)return;if(!L.includes(HS.i))HS.i=L[0];const i=HS.i,w=W[i],c=w.clip;
+function hWords(L){const box=$("hwords");box.innerHTML=L.map(k=>`<button class="hchip" data-h="${k}" aria-pressed="${k===HS.i}"><span>${esc(W[k].w)}</span><small>${W[k].n}</small></button>`).join("");
+ box.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{hStop();HS.i=+b.dataset.h;hShow();hPlay()});const on=box.querySelector("[aria-pressed=true]");if(on)on.scrollIntoView({block:"nearest",inline:"nearest"})}
+function hShow(){const L=hList();if(!L.length)return;if(!L.includes(HS.i))HS.i=L[0];const i=HS.i,w=W[i],c=w.clip;hWords(L);
  $("hWord").textContent=w.w;$("hEn").textContent=w.en;$("hCount").textContent=(L.indexOf(i)+1)+" of "+L.length;
  $("capT").innerHTML=bold(c.t,w.w);$("cap").hidden=!HS.sub;
  $("who").textContent="Athina · "+mmss2(c.s)+"–"+mmss2(c.e)+" in the original";
@@ -249,7 +265,7 @@ async function captureSpeech(ref,lvlId,setStop){
 const wre=w=>new RegExp("(^|[^\\p{L}])("+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")(?=[^\\p{L}]|$)","iu");
 const hi=(t,w)=>esc(t).replace(wre(w),'$1<span class="on">$2</span>');
 const yg=t=>"https://youglish.com/pronounce/"+encodeURIComponent(t+":f")+"/swedish";
-function sayIdx(){const q=$("q").value.trim().toLowerCase(),u=+$("sayUnit").value;return W.map((_,i)=>i).filter(i=>(!$("onlyL").checked||st(i))&&(u<0||W[i].unit===u)&&(!q||W[i].w.includes(q)||W[i].en.toLowerCase().includes(q)))}
+function sayIdx(){const q=$("q").value.trim().toLowerCase(),u=+$("sayUnit").value;return W.map((_,i)=>i).filter(i=>avail(i)&&(!$("onlyL").checked||st(i))&&(u<0||W[i].unit===u)&&(!q||W[i].w.includes(q)||W[i].en.toLowerCase().includes(q)))}
 function drawSay(){const ids=sayIdx();
  $("saylist").innerHTML=ids.length?ids.map(i=>{const w=W[i],c=w.clip;return `<div class="sw"><h3>${w.n}. ${esc(w.w)} <small>${esc(w.en)} · sounds like ${esc(w.snd)} · ${ST[status(i)][0]}</small></h3>
  <div class="ln"><button class="say" data-a="${i}:w" aria-label="Play word">▶</button><span>${esc(w.w)}</span></div>
@@ -480,25 +496,95 @@ async function downloadTake(blobs,name){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([dv],{type:"audio/wav"}));a.download="my-dialogue-"+name+".wav";document.body.appendChild(a);a.click();a.remove()}catch(e){const s=$("rstat");if(s)s.textContent="Download isn’t available here."}}
 
 /* ---------- list + backup ---------- */
-function drawList(){const f=$("lf").value;let html="";
- W.forEach((w,i)=>{const s=st(i),k=status(i);if(f==="due"?!isDue(i):(f!=="all"&&k!==f))return;
-  if(i%25===0&&f==="all")html+=`<tr><td class="ut" colspan="5">Unit ${w.unit+1} · ${esc(DL[w.unit].title)}</td></tr>`;
-  html+=`<tr><td class="n">${w.n}</td><td class="w">${esc(w.w)}</td><td>${esc(w.en)}<small>${(POS[w.pos]||["",""])[0]}</small></td><td><span class="dot" style="background:${ST[k][1]};display:inline-block"></span> ${ST[k][0]}</td><td>${s?(isDue(i)?"now":ivl(s)):"–"}</td></tr>`});
- $("tbody").innerHTML=html||`<tr><td colspan="5" class="hint">No words here yet.</td></tr>`}
-$("lf").onchange=drawList;
+let LF="all";
+function drawList(){let html="";
+ W.forEach((w,i)=>{const s=st(i),k=status(i),lock=!avail(i);if(LF==="due"?!isDue(i):(LF!=="all"&&k!==LF))return;
+  if(i===100)html+=`<li class="sep">Words 101–200 ${lock?"· open when all of the first 100 are learnt":""}</li>`;
+  html+=`<li class="${lock?"lock":""}${i===cur||(cur===-2&&i===prevI)?" cur":""}"><button data-i="${i}" ${lock?"disabled":""} title="${esc(w.en)}${s?` · next review ${isDue(i)?"now":"in "+ivl(s)}`:""}"><small>${w.n}</small><span>${esc(w.w)}</span><i class="dot" style="background:${ST[k][1]}"></i></button></li>`});
+ $("list").innerHTML=html||`<li class="hint">No words here yet.</li>`;
+ $("list").querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>{prevI=+b.dataset.i;showCard(prevI,true);drawList();$("learnbox").scrollIntoView({block:"nearest",behavior:"smooth"})})}
+let prevI=-1;
+document.querySelectorAll("#lf button").forEach(b=>b.onclick=()=>{LF=b.dataset.f;document.querySelectorAll("#lf button").forEach(x=>x.setAttribute("aria-pressed",x===b));drawList()});
 $("bkcopy").onclick=async()=>{try{await navigator.clipboard.writeText($("bk").value);$("bkcopy").textContent="Copied"}catch(e){$("bk").select()}};
 $("bkload").onclick=()=>{$("bk").readOnly=false;if(!$("bkload").dataset.c){$("bk").value="";$("bk").focus();$("bkload").dataset.c=1;$("bkload").textContent="Load this code";return}
  try{const x=JSON.parse(decodeURIComponent(escape(atob($("bk").value.trim()))));if(x.v!==1)throw 0;S=x;save();renderAll();$("bkload").textContent="Loaded ✓"}catch(e){$("bkload").textContent="That code didn’t work"}delete $("bkload").dataset.c;$("bk").readOnly=true};
 $("reset").onclick=e=>{const b=e.currentTarget;if(b.dataset.c){S={v:1,words:{},daily:{d:"",n:0},dlg:{},perDay:S.perDay,t:0};save();renderAll();b.textContent="Reset all progress";delete b.dataset.c}else{b.dataset.c=1;b.textContent="Tap again to erase everything"}};
 
+/* ---------- clip questions: watch Athina, answer in Swedish ---------- */
+const MD=D.module||[];let MS=null,mp=null,mpReady=false,mpPoll=0,mpPend=null;
+function mStop(){if(MS)MS.run++;clearInterval(mpPoll);try{mp&&mp.pauseVideo()}catch(e){}}
+function mEnsure(sc){if(mp||!(ytOk&&window.YT&&YT.Player))return;mp=new YT.Player("myt",{videoId:VID[sc.v][0],playerVars:{playsinline:1,rel:0,controls:0,disablekb:1,cc_load_policy:0,iv_load_policy:3,fs:0,start:Math.floor(sc.s)},events:{onReady:()=>{mpReady=true;if(mpPend){const f=mpPend;mpPend=null;f()}},onStateChange:e=>{if(e.data===1){try{mp.unloadModule("captions");mp.unloadModule("cc")}catch(x){}}}}})}
+function mPlay(sc,from,to){if(!(ytOk&&window.YT&&YT.Player)){const a=document.querySelector("#mmiss a");if(a)a.click();return}
+ const me=++MS.run;$("mplay").textContent="■ Stop";const go=()=>{mp.setPlaybackRate(MS.rate);mp.loadVideoById({videoId:VID[sc.v][0],startSeconds:Math.max(0,(from??sc.s)-.15)});clearInterval(mpPoll);
+  mpPoll=setInterval(()=>{if(me!==MS.run){clearInterval(mpPoll);return}let t=0;try{t=mp.getCurrentTime()}catch(e){}
+   document.querySelectorAll("#mscript p").forEach(p=>p.classList.toggle("on",t>=+p.dataset.s-.05&&t<+p.dataset.e));
+   if(t>=(to??sc.e)+.2){clearInterval(mpPoll);try{mp.pauseVideo()}catch(e){}$("mplay").textContent="▶ Play the scene"}},60)};
+ mEnsure(sc);if(mp&&mpReady)go();else mpPend=go}
+function drawMod(){mStop();const box=$("modbox");const m100=W.slice(0,100).filter((_,i)=>status(i)==="mst").length;
+ if(!openMod()&&!(MS&&MS.preview)){box.innerHTML=`<h2 style="font-size:30px;margin:0 0 6px">Clip questions</h2>
+  <p style="max-width:68ch;font-size:17px">Watch longer scenes from Athina’s vlogs, with the words you know in context, and answer questions about them in Swedish. Every wrong answer explains why it’s wrong and how to remember the right one.</p>
+  <p><b>Opens when all of the first 100 words are mastered.</b> <span class="hint">A word is mastered once Learn schedules it 21 days or more ahead.</span></p>
+  <div class="pbar" style="max-width:520px"><i style="width:${m100}%"></i></div><p class="hint">${m100} of 100 mastered.</p>
+  <div class="row"><button class="btn" id="mprev">Preview the first scene</button></div>`;
+  $("mprev").onclick=()=>{MS={preview:true,run:0,rate:1};openScene(0)};return}
+ const R=S.mod||{};box.innerHTML=`<h2 style="font-size:30px;margin:0 0 6px">Clip questions</h2>
+  <p style="max-width:68ch;font-size:17px">${MD.length} scenes from Athina’s vlogs. Watch a scene, then answer in Swedish. Wrong answers come with the reason and a tip.</p>
+  <div class="mlist">${MD.map((sc,k)=>`<button class="dcard" data-m="${k}"><i>Scene ${k+1} · ${Math.round(sc.e-sc.s)} s</i><b>${esc(sc.title)}</b><i>${esc(sc.en)} · ${sc.qs.length} questions</i>${R[sc.id]?`<i>best ${R[sc.id].best}/${sc.qs.length}</i>`:""}</button>`).join("")}</div>`;
+ box.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{MS={run:0,rate:1};openScene(+b.dataset.m)})}
+function openScene(k){const sc=MD[k];MS.k=k;MS.q=0;MS.score=0;MS.ans=[];MS.text=false;mp=null;mpReady=false;
+ const yt0=ytOk&&window.YT&&YT.Player;
+ $("modbox").innerHTML=`<button class="link" id="mback">← All scenes</button>${MS.preview?`<p class="notice" style="margin-top:10px">Preview: this module opens fully once all of the first 100 words are mastered.</p>`:""}
+ <h2 style="margin-top:12px;font-size:28px">Scene ${k+1}: ${esc(sc.title)} <span class="hint" style="font-size:18px;font-weight:400"><i>${esc(sc.en)}</i></span></h2>
+ <div class="mstage"><div class="mvid"><div class="screen"><div id="myt"></div><div class="missing" id="mmiss" ${yt0?"hidden":""}>${yt0?"":`<div>Claude pages can’t play videos inside them.<br><a href="${ytl(sc.v,sc.s)}" target="_blank" rel="noopener">Watch this scene on YouTube ↗</a></div>`}</div></div>
+  <div class="ctl" style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px"><button class="btn pri" id="mplay">▶ Play the scene</button><span class="seg" id="mrate"><button data-r="0.8" aria-pressed="false">0.8×</button><button data-r="1" aria-pressed="true">1×</button></span><button class="btn" id="mtext">Show the Swedish text</button></div>
+  <div class="mscript blur" id="mscript">${sc.lines.map(l=>`<p data-s="${l[0]}" data-e="${l[1]}">${esc(l[2])}</p>`).join("")}</div></div>
+  <div id="mq"></div></div>`;
+ $("mback").onclick=()=>{mStop();MS=MS.preview?null:MS;drawMod()};
+ $("mplay").onclick=()=>{$("mplay").textContent==="■ Stop"?(mStop(),$("mplay").textContent="▶ Play the scene"):mPlay(sc)};
+ document.querySelectorAll("#mrate button").forEach(b=>b.onclick=()=>{MS.rate=+b.dataset.r;document.querySelectorAll("#mrate button").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+ $("mtext").onclick=()=>{MS.text=!MS.text;$("mscript").classList.toggle("blur",!MS.text);$("mtext").textContent=MS.text?"Hide the Swedish text":"Show the Swedish text"};
+ $("mscript").onclick=e=>{const p=e.target.closest("p");if(p&&MS.text)mPlay(sc,+p.dataset.s,+p.dataset.e)};
+ if(yt0)mEnsure(sc);drawMQ()}
+function drawMQ(){const sc=MD[MS.k],k=MS.q;if(k>=sc.qs.length)return mDone();const q=sc.qs[k];MS.answered=false;
+ $("mq").innerHTML=`<div class="qcard"><div class="qinfo"><span>Fråga ${k+1} av ${sc.qs.length}</span><span>${MS.score} rätt</span></div>
+  <h3>${esc(q.q)}</h3><p class="qen"><button class="link" id="men">Show in English</button></p>
+  ${q.type?`<form id="mform" class="row" autocomplete="off"><input class="srch" style="margin:0;flex:1 1 200px" id="min" lang="sv" spellcheck="false" placeholder="Skriv på svenska"><button class="btn pri sm" type="submit">Svara</button></form><div class="row" style="margin-top:6px">${"åäö".split("").map(c=>`<button class="say" type="button" data-ch="${c}">${c}</button>`).join("")}</div>`
+   :`<div class="opts" style="grid-template-columns:minmax(0,1fr)">${shuffle(q.opts.map((o,i)=>i)).map(i=>`<button class="opt" data-o="${i}">${esc(q.opts[i][0])}</button>`).join("")}</div>`}
+  <div id="mfb" aria-live="polite"></div></div>`;
+ $("men").onclick=()=>{$("men").outerHTML=`<span>${esc(q.en)}</span>`};
+ document.querySelectorAll("#mq .opt").forEach(b=>b.onclick=()=>{if(MS.answered)return;MS.answered=true;const i=+b.dataset.o,ok=q.opts[i][1],ci=q.opts.findIndex(o=>o[1]);
+  document.querySelectorAll("#mq .opt").forEach(x=>{x.disabled=true;if(+x.dataset.o===ci)x.classList.add("ok")});if(!ok)b.classList.add("no");
+  mAnswer(ok,ok?`<div class="why ok"><b>Rätt!</b>${esc(q.opts[i][2])}</div>`:`<div class="why bad"><b>Inte riktigt: why “${esc(q.opts[i][0])}” is wrong</b>${esc(q.opts[i][2])}</div><div class="why ok"><b>The right answer: ${esc(q.opts[ci][0])}</b>${esc(q.opts[ci][2])}</div><div class="tipbox"><b>Tip:</b> ${esc(q.tip)}</div>`)});
+ const f=$("mform");if(f){const inp=$("min");document.querySelectorAll("#mq [data-ch]").forEach(b=>b.onclick=()=>{const p=inp.selectionStart??inp.value.length;inp.value=inp.value.slice(0,p)+b.dataset.ch+inp.value.slice(p);inp.focus();inp.setSelectionRange(p+1,p+1)});
+  f.onsubmit=e=>{e.preventDefault();if(MS.answered)return;const a=inp.value.trim().toLowerCase().replace(/[.!?,]/g,"");if(!a)return;MS.answered=true;inp.disabled=true;
+   const exact=q.accept.some(x=>a===x),near=!exact&&q.accept.some(x=>strip(a)===strip(x)||(x.length>3&&lev(strip(a),strip(x))<=1));const ok=exact||near;
+   inp.style.borderColor=ok?"var(--good)":"var(--bad)";
+   mAnswer(ok,ok?`<div class="why ok"><b>Rätt!${near?` Spelled “${esc(q.accept[0])}”.`:""}</b>${esc(q.why)}</div>${near?`<div class="tipbox"><b>Spelling tip:</b> ${esc(q.tip)}</div>`:""}`:`<div class="why bad"><b>Inte riktigt: “${esc(inp.value.trim())}” isn’t what she says</b>${esc(q.why)}</div><div class="why ok"><b>The answer: ${esc(q.accept[0])}</b></div><div class="tipbox"><b>Tip:</b> ${esc(q.tip)}</div>`)};inp.focus()}}
+function mAnswer(ok,html){const sc=MD[MS.k];if(ok)MS.score++;MS.ans.push(ok);
+ $("mfb").innerHTML=html+`<div class="row"><button class="btn" id="mre">↺ Watch the scene again</button>${MS.text?"":`<button class="btn" id="mshow">Show the Swedish text</button>`}<span style="flex:1"></span><button class="btn pri" id="mnext">${MS.q===sc.qs.length-1?"See my score":"Nästa fråga →"}</button></div>`;
+ $("mre").onclick=()=>mPlay(sc);if($("mshow"))$("mshow").onclick=()=>{$("mtext").click();$("mshow").remove()};
+ $("mnext").onclick=()=>{MS.q++;drawMQ()};$("mnext").focus()}
+function mDone(){const sc=MD[MS.k],n=sc.qs.length;if(!MS.preview){S.mod=S.mod||{};const r=S.mod[sc.id]||{best:0};r.best=Math.max(r.best,MS.score);r.last=MS.score;r.t=now();S.mod[sc.id]=r;save()}
+ $("mq").innerHTML=`<div class="qcard"><p class="hint">Scene ${MS.k+1}: ${esc(sc.title)}</p><p class="score">${MS.score}/${n}</p><p>${MS.score===n?"Perfekt! Du förstod allt.":MS.score>=n-1?"Bra jobbat!":"Watch it again with the Swedish text on, then try once more."}</p>
+ <div class="row"><button class="btn" id="magain">Try this scene again</button>${MS.k<MD.length-1&&!MS.preview?`<button class="btn pri" id="mnextsc">Next scene →</button>`:""}</div></div>`;
+ $("magain").onclick=()=>openScene(MS.k);if($("mnextsc"))$("mnextsc").onclick=()=>openScene(MS.k+1)}
+
+/* ---------- theme ---------- */
+function setTheme(t){const r=document.documentElement;if(t)r.dataset.theme=t;else delete r.dataset.theme;try{t?localStorage.setItem("s100-theme",t):localStorage.removeItem("s100-theme")}catch(e){}
+ const dark=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;$("themeBtn").textContent=dark?"Light mode":"Dark mode";$("themeBtn").setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode")}
+$("themeBtn").onclick=()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;setTheme(dark?"light":"dark")};
+setTheme(document.documentElement.dataset.theme||null);
+
 /* ---------- tabs ---------- */
-function tab(name){document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===name));
- ["learn","quiz","say","hear","dlg","list"].forEach(n=>$("v-"+n).hidden=n!==name);if(name!=="say")dStop();if(name!=="hear")hStop();if(name!=="dlg")stopAll();
- if(name==="quiz")drawQuizHome();else stopQuiz();if(name==="say")drawSay();if(name==="dlg")drawDlgList();if(name==="learn")pickCard();if(name==="list")drawList();if(name==="hear")hShow();
+const VIEWS=["home","learn","hear","dlg","say","quiz","mod"];
+function tab(name){document.querySelectorAll(".tabs button[role=tab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===name));
+ VIEWS.forEach(n=>$("v-"+n).hidden=n!==name);if(name!=="say")dStop();if(name!=="hear")hStop();if(name!=="dlg")stopAll();if(name!=="mod")mStop();
+ if(name==="quiz")drawQuizHome();else stopQuiz();if(name==="say")drawSay();if(name==="dlg")drawDlgList();if(name==="learn"){pickCard();drawList()}if(name==="hear")hShow();if(name==="home")drawStats();if(name==="mod")drawMod();
  try{history.replaceState(null,"","#"+name)}catch(e){}}
-document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.v));
+document.querySelectorAll(".tabs button[role=tab]").forEach(b=>b.onclick=()=>tab(b.dataset.v));
 function renderAll(){drawStats();drawList();if(!$("v-learn").hidden)pickCard()}
-drawStats();drawList();$("bk").value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
-const h=location.hash.slice(1);tab(["learn","quiz","say","hear","dlg","list"].includes(h)?h:"learn");
+function unitOpts(){const n=open2()?8:4;const o=`<option value="-1">All units</option>`+Array.from({length:n},(_,u)=>`<option value="${u}">Unit ${u+1} · words ${u*25+1}–${u*25+25}</option>`).join("");["sayUnit","hUnit"].forEach(id=>{const el=$(id);if(el){const v=el.value;el.innerHTML=o;el.value=[...el.options].some(x=>x.value===v)?v:"-1"}})}
+unitOpts();drawStats();drawList();$("bk").value=btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+const h=location.hash.slice(1);tab(VIEWS.includes(h)?h:"home");
 setInterval(()=>{drawStats();if(!$("v-learn").hidden&&cur<0)pickCard()},60000);
 }

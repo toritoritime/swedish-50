@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Top 100 Swedish Words</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<title>Swedish Dashboard</title>
+<script>try{const t=localStorage.getItem("s100-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 /* VOICE: calm personal-dashboard study tool, matching the owner’s home dashboard.
    IDEA: a Notion-style page: hairline cards, outlined progress bars, a ruled card box.
@@ -13,13 +12,13 @@
    COLOUR and TYPE: white, warm ink #37352f, brown accent #6e4b3a, tan support; Libre Caslon Text + Inter for figures.
    LAYOUT: title + progress strip, tabs for Learn / Quiz / Say it / Dialogues / All 100. */
 :root{color-scheme:light dark;
- --bg:light-dark(#ffffff,#191919);--ink:light-dark(#37352f,#e9e6e1);--mute:light-dark(#787774,#9b9a97);
- --card:light-dark(#ffffff,#202020);--rule:light-dark(#efeae4,#2c2a28);--margin:light-dark(#d9c5b6,#5a4537);
- --blue:light-dark(#6e4b3a,#c9a690);--blue-bg:light-dark(#6e4b3a,#a7836d);--yel:light-dark(#c4a184,#8f6f58);
- --line:light-dark(#e9e9e7,#2f2f2f);--soft:light-dark(#f7f6f3,#232323);--good:light-dark(#5b7a4e,#9cbf8a);--bad:light-dark(#a04a3b,#e0907f);--warn:light-dark(#a67c2e,#d9b26a);
- --new:light-dark(#d8d3cc,#4a4743);--lrn:light-dark(#c9a98f,#8f6f58);--lnt:light-dark(#8c6a56,#b08c77);--mst:light-dark(#4a3428,#e0c7b5);
- --hl:light-dark(#f1e6da,#4a3a2f);--hl2:light-dark(#f1eee9,#2c2926);--chip:light-dark(#f1f1ef,#2a2a2a);--on:light-dark(#ffffff,#191919);
- --serif:"Libre Caslon Text",Georgia,"Times New Roman",serif;--sans:Inter,"Helvetica Neue",Arial,sans-serif}
+ --bg:light-dark(#f8f6f3,#1c1a18);--hdr:light-dark(#5c4033,#2a201b);--hdrink:light-dark(#f6efe9,#efe6de);--hdrmute:light-dark(#e3d4c8,#bfae9f);--ink:light-dark(#37352f,#ebe7e2);--mute:light-dark(#787774,#a8a39c);
+ --card:light-dark(#ffffff,#24211e);--rule:light-dark(#efeae4,#332e2a);--margin:light-dark(#d9c5b6,#5a4537);
+ --blue:light-dark(#5c4033,#c19a82);--blue-bg:light-dark(#5c4033,#c19a82);--yel:light-dark(#c9a46b,#c9a46b);--claret:light-dark(#7b5a49,#d2a993);
+ --line:light-dark(#e6e3df,#3a3531);--soft:light-dark(#f7f6f3,#2a2622);--good:light-dark(#5b7a4e,#9cbf8a);--bad:light-dark(#9b3b30,#e0907f);--warn:light-dark(#a67c2e,#d9b26a);
+ --new:light-dark(#d9d5cf,#4a4540);--lrn:light-dark(#c9a46b,#c9a46b);--lnt:light-dark(#8c6b5a,#b48e79);--mst:light-dark(#4e3427,#e0c2ad);
+ --hl:light-dark(#f3ece6,#3b2f28);--hl2:light-dark(#f3ece6,#3b2f28);--chip:light-dark(#efece8,#2e2a26);--on:light-dark(#ffffff,#1c1a18);
+ --serif:Georgia,"Times New Roman",serif;--sans:Georgia,"Times New Roman",serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--serif);overflow-x:clip}
@@ -206,50 +205,133 @@ textarea{width:100%;min-height:80px;font:13px ui-monospace,monospace;border-radi
 .tips>div{background:var(--soft);border-radius:10px;padding:14px 16px}.tips h3{margin:0 0 6px;font:700 19px var(--serif)}.tips p{margin:0;font-size:15px}
 @media(max-width:600px){.tips{grid-template-columns:minmax(0,1fr)}.hstage{padding:12px}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
-/* ---- dashboard theme (warm neutral, serif, hairlines) ---- */
-.wrap{max-width:1040px}
-h1{font:700 clamp(26px,4.4vw,34px)/1.15 var(--serif);text-transform:uppercase;letter-spacing:.01em;margin:0 0 18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
-h1 span{color:inherit}
+/* ---- layout after the German Dashboard ---- */
+body{font:16px/1.6 var(--serif)}
+.band{padding:clamp(22px,3.4vw,44px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto;padding:0}
+header.hdr{padding-bottom:0}
+header.hdr h1{font:700 clamp(26px,3.4vw,34px)/1.15 var(--serif);text-transform:uppercase;letter-spacing:.01em;margin:0;padding-bottom:18px;border-bottom:1px solid var(--line)}
+header.hdr h1 span{color:inherit}
+.intro{max-width:70ch;color:var(--mute);margin:.9em 0 0}
+nav.tabs{display:flex;gap:8px;margin:18px 0 0;flex-wrap:wrap;align-items:center;padding-bottom:18px;border-bottom:1px solid var(--line)}
+nav.tabs button[role=tab]{font:15px var(--serif);border:0;background:var(--chip);color:var(--ink);padding:7px 14px;min-height:40px;border-radius:999px;cursor:pointer;box-shadow:none}
+nav.tabs button[role=tab][aria-selected=true]{background:var(--blue-bg);color:var(--on);font-weight:400}
+.sync{margin-left:auto;color:var(--mute);font-size:14px;margin-top:0}
+.themebtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;min-height:38px;font:15px var(--serif);cursor:pointer}
+main .band:first-of-type{padding-top:clamp(18px,2.6vw,30px)}
 h2,h3{font-family:var(--serif);font-weight:700;letter-spacing:0}
-.top-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 46px;align-items:start;padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.top-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 46px;align-items:start}
 .nb{border:1px solid var(--line);border-radius:6px;padding:14px 18px;display:flex;gap:12px;align-items:flex-start;background:var(--card)}
 .nb+.nb{margin-top:10px}.nb svg{flex:none;margin-top:4px;color:var(--mute)}.nb p{margin:0;font-size:15.5px;line-height:1.6}
 .bars{border:1px solid var(--line);border-radius:6px;padding:22px 30px;display:grid;gap:10px;background:var(--card)}
-.bar{display:grid;grid-template-columns:minmax(0,1fr) 9.5em;gap:14px;align-items:center;font:400 15px var(--sans);color:var(--blue)}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 9.5em;gap:14px;align-items:center;font:400 15px var(--serif);color:var(--blue)}
 .bar .b{height:22px;border:2px solid var(--blue);border-radius:6px;padding:3px}.bar .b i{display:block;height:100%;background:var(--blue);border-radius:1px;min-width:2px}
-.saved{font:400 13px var(--sans);margin:10px 0 0}
-.strip,.stats{display:none}
-.tabs{border-bottom:1px solid var(--line);gap:6px;padding-bottom:12px;margin-bottom:24px}
-.tabs button{font:400 15px var(--serif);color:var(--ink);border-radius:99px;min-height:36px;padding:0 14px;background:none}
-.tabs button:hover{background:var(--chip)}
-.tabs button[aria-selected=true]{background:var(--chip);color:var(--ink);box-shadow:none;font-weight:700}
-.btn{font:400 15px var(--serif);border:1px solid var(--line);border-radius:6px;min-height:44px;background:var(--card);color:var(--ink)}
-.btn:hover{background:var(--soft)}.btn.pri{background:var(--blue-bg);border-color:var(--blue-bg);color:var(--on)}.btn.pri:hover{filter:brightness(1.08)}
+.homego{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:22px}
+.hcard{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--card);text-align:left;font:inherit;color:inherit;cursor:pointer;display:grid;gap:4px}
+.hcard:hover{border-color:var(--blue)}.hcard b{font-size:19px}.hcard span{color:var(--mute);font-size:14.5px}.hcard.locked{opacity:.55}
+/* learn: stats, bar, card + register */
+.gstats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:22px}
+.gstat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.gstat b{display:block;font:700 28px/1.1 var(--serif)}.gstat span{color:var(--mute);font-size:14px;display:flex;align-items:center;gap:6px}
+.gbar{display:flex;height:10px;border-radius:9px;overflow:hidden;background:var(--line);margin:-8px 0 14px}.gbar i{display:block;height:100%;transition:width .4s}
+.unlock{margin:0 2px 18px;font-size:15px;color:var(--mute)}.unlock b{color:var(--ink)}
+.learn2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,3vw,40px);align-items:start}
+.reg h2{font-size:30px;margin:0 0 4px}
+.filters{margin:12px 0}
+.reg ol{list-style:none;padding:2px;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;max-height:640px;overflow:auto}
+.reg li button{width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px;cursor:pointer;min-height:44px;display:flex;gap:8px;align-items:center;font:inherit;color:inherit}
+.reg li button small{color:var(--mute);width:2.2em;text-align:right;flex:none}
+.reg li button span{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reg li button .dot{margin-left:auto}
+.reg li.cur button{outline:2px solid var(--claret)}
+.reg li.lock button{opacity:.45;cursor:default}
+.reg .sep{grid-column:1/-1;color:var(--mute);font-size:14px;padding:8px 2px 2px;border-top:1px solid var(--line);margin-top:4px}
+.bkbox{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}.bkbox summary{cursor:pointer;min-height:36px;color:var(--mute)}
+/* hear: word column + stage */
+.hear{display:grid;grid-template-columns:230px minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
+.hwords{display:flex;flex-direction:column;gap:5px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:2px 4px 2px 2px}
+.hchip{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 12px;min-height:44px;cursor:pointer;text-align:left;display:flex;justify-content:space-between;gap:8px;font:600 15px var(--serif);color:var(--ink);align-items:center}
+.hchip small{color:var(--mute);font-weight:400}
+.hchip[aria-pressed=true]{background:var(--blue-bg);border-color:var(--blue-bg);color:var(--on)}.hchip[aria-pressed=true] small{color:inherit;opacity:.8}
+.hstage{padding:0;overflow:hidden;border:1px solid var(--line);box-shadow:none;border-radius:8px}
+.hstage .top{padding:16px 20px;border-bottom:1px solid var(--line);margin:0}.hstage .top h2{font-size:clamp(28px,4vw,42px);color:var(--blue)}
+.hstage .screen{border-radius:0}
+.hstage .slip{margin:0;border:0;border-bottom:1px solid var(--line);background:none;border-radius:0;padding:18px 20px}
+.hstage .slip .sv{font-size:clamp(22px,2.6vw,28px);line-height:1.3}
+.hstage .ctl{padding:14px 20px;margin:0}.hstage .pf{padding:0 20px 16px;margin:0;color:var(--mute);font-size:14px}.hstage .shadow{padding:0 20px 16px;margin:0;color:var(--claret)}
+.tips{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:28px}.tips>div{background:none;border-radius:0;border-top:2px solid var(--blue);padding:10px 0 0}.tips h3{font-size:22px}.tips p{color:var(--mute)}
+/* components */
+.btn{font:15px var(--serif);border:1px solid var(--line);border-radius:6px;min-height:42px;background:var(--card);color:var(--ink)}
+.btn:hover{border-color:var(--blue)}.btn.pri{background:var(--blue-bg);border-color:var(--blue-bg);color:var(--on)}
 .btn.rec{background:var(--bad);border-color:var(--bad);color:var(--on)}
 .say,.spill,.seg,.opt,.dcard,.rung,.srch,select,.ec{border-width:1px!important}
-.say{font:400 14px var(--serif)}
-.seg{border-radius:6px}.seg button{font:400 14px var(--serif)}
-.card .face,.face{box-shadow:0 0 0 1px var(--line),0 6px 18px -12px rgba(55,53,47,.25)}
-.drill,.prac,.dstage,.hstage,.card2,.azbox,.empty,.dcard,.rung,.st,.sw .ec,.chat{border-radius:8px}
-.st{background:var(--card)}
-.chat{background:var(--soft)}
+.say{font:14px var(--serif)}.seg{border-radius:6px;border-color:var(--line)}.seg button{font:600 14px var(--serif);background:var(--card)}.seg button[aria-pressed=true]{background:var(--blue-bg);color:var(--on)}
+.face{box-shadow:0 0 0 1px var(--line)}
+.drill,.prac,.dstage,.card2,.azbox,.empty,.dcard,.rung,.chat{border-radius:8px;box-shadow:0 0 0 1px var(--line)}
+.chat{background:var(--soft);box-shadow:none}
 .bub{box-shadow:0 0 0 1px var(--line)}.msg.b .bub{background:var(--hl)}
-.av.a{background:var(--blue-bg)}.av.b{background:var(--yel)}
-.chip{background:var(--chip);font:500 12.5px var(--sans)}
-.pill{font:500 12px var(--sans)}
-.gloss{background:var(--chip);color:var(--ink);border:1px solid var(--line);font:500 14px var(--sans)}
-.qbar i,.meter i{background:var(--blue)}.pbar i{background:var(--blue)}.pbar{height:14px;border:2px solid var(--blue);box-shadow:none;padding:2px;background:none}
-.tabs,.foot,.qinfo,.hint,.legend,.sub{font-family:var(--serif)}
-.big,.qword,.d-word,.score,.big-score{font-family:var(--serif)}
-table th{font:500 13px var(--sans)}
-.foot{border-top:1px solid var(--line);padding-top:16px}
-@media(max-width:700px){.top-grid{grid-template-columns:minmax(0,1fr);gap:12px}.bars{padding:16px 18px}.bar{grid-template-columns:minmax(0,1fr) 8.2em}}
+.av.a{background:var(--blue-bg)}.av.b{background:var(--claret)}
+.chip{background:var(--chip);font:500 12.5px var(--serif)}.pill{font:500 12px var(--serif)}
+.gloss{background:var(--chip);color:var(--ink);border:1px solid var(--line);font:500 14px var(--serif)}
+.qbar i,.meter i,.pbar i{background:var(--blue)}.pbar{height:14px;border:2px solid var(--blue);box-shadow:none;padding:2px;background:none}
+.g .q2{background:var(--blue-bg);border-color:var(--blue-bg);color:var(--on)}.g .q2 small{color:inherit;opacity:.8}.g .q0{border-color:var(--claret);color:var(--claret)}
+.big{color:var(--blue)}
+table th{font:500 13px var(--serif)}
+footer.band{color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin-top:20px}.foot{margin:0;border:0;padding:0}
+/* clip-questions module */
+.mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:16px}
+.mstage{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(18px,3vw,34px);align-items:start;margin-top:14px}
+.mvid{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.mscript{padding:12px 16px;display:grid;gap:4px;max-height:300px;overflow:auto;border-top:1px solid var(--line)}
+.mscript p{margin:0;padding:3px 6px;border-radius:4px;font-size:16px}.mscript p.on{background:var(--hl)}.mscript.blur p{filter:blur(5px);user-select:none}
+.qcard{border:1px solid var(--line);border-radius:8px;padding:18px 20px;background:var(--card)}
+.qcard h3{font-size:24px;margin:2px 0 4px}.qcard .qen{color:var(--mute);margin:0 0 12px}
+.why{border-left:3px solid var(--line);padding:6px 12px;margin:10px 0 0;font-size:15.5px}.why.bad{border-color:var(--bad)}.why.ok{border-color:var(--good)}.why b{display:block}
+.tipbox{background:var(--hl);border-radius:8px;padding:10px 14px;margin-top:10px;font-size:15px}
+@media(max-width:860px){.learn2,.hear,.mstage{grid-template-columns:minmax(0,1fr)}.hwords{position:static;flex-direction:row;overflow-x:auto;max-height:none;padding-bottom:6px}.hchip{flex:none}.gstats{grid-template-columns:repeat(3,minmax(0,1fr))}.top-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
+@media(max-width:600px){.intro{display:none}nav.tabs{gap:6px}nav.tabs button[role=tab]{padding:6px 11px;font-size:14px}.sync{display:none}.themebtn{padding:4px 10px;font-size:13px}.band{padding-left:14px;padding-right:14px}.gstats{grid-template-columns:repeat(2,minmax(0,1fr))}.gstat:last-child{grid-column:span 2}.bars{padding:16px 18px}.bar{grid-template-columns:minmax(0,1fr) 8.2em}}
+/* ---- Hochdeutsch: 100 Words touches: header band with folder tabs, ribbon card, rounder shapes ---- */
+header.hdr{background:var(--hdr);color:var(--hdrink);padding-bottom:0}
+header.hdr h1{border-bottom:0;padding-bottom:0;color:var(--hdrink);font-size:clamp(30px,4.4vw,46px);letter-spacing:.02em}
+header.hdr .intro{color:var(--hdrmute);max-width:66ch;margin:.6em 0 0}
+nav.tabs{gap:4px;margin-top:24px;align-items:flex-end;border-bottom:0;padding-bottom:0}
+nav.tabs button[role=tab]{background:transparent;color:var(--hdrmute);border-radius:10px 10px 0 0;padding:12px 18px;min-height:44px;font:600 16px var(--serif)}
+nav.tabs button[role=tab]:hover{color:var(--hdrink);background:color-mix(in srgb,var(--hdrink) 10%,transparent)}
+nav.tabs button[role=tab][aria-selected=true]{background:var(--bg);color:var(--ink);font-weight:700}
+nav.tabs .sync{color:var(--hdrmute);padding:0 6px 12px;align-self:center}
+nav.tabs .themebtn,button.themebtn{align-self:center;margin-bottom:8px;border:1px solid color-mix(in srgb,var(--hdrink) 45%,transparent);background:transparent;color:var(--hdrink);border-radius:999px;padding:6px 14px;min-height:38px;font:600 14px var(--serif);box-shadow:none}
+.face{border-radius:18px;box-shadow:0 0 0 1px var(--line),0 18px 40px -28px rgba(0,0,0,.35)}
+.face::before{content:"";position:absolute;top:-1px;right:34px;width:22px;height:54px;background:var(--claret);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);z-index:2}
+.face .top{padding-right:52px}
+.gstat{border-radius:14px}.reg li button{border-radius:10px}
+.hstage,.mvid,.qcard,.dstage,.drill,.prac,.chat,.card2,.dcard,.rung,.nb,.bars,.hcard,.empty,.azbox{border-radius:18px}
+.btn{border-radius:999px;padding:9px 16px;font-weight:600}.say{border-radius:999px}
+.seg{border-radius:999px}.g button{border-radius:12px}
+.opt{border-radius:12px}.srch,select{border-radius:10px}
+.gbar{margin:-8px 0 16px}
+.tips>div{border-top:2px solid var(--blue)}
+@media(max-width:600px){.seg{border-radius:12px}nav.tabs button[role=tab]{padding:9px 11px;font-size:14px}header.hdr h1{font-size:28px}.face::before{right:18px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0]?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div class="wrap">
- <h1>Swedish dashboard</h1>
+<header class="band hdr"><div class="wrap">
+<h1>Swedish Dashboard</h1>
+<p class="intro">Study the 100 most used Swedish words with spaced repetition, hear each one in real sentences, then practise speaking in short stories. A new story opens for every 25 words; words 101–200 open once the first 100 are learnt, and clip questions once they are mastered.</p>
+<nav class="tabs" role="tablist">
+<button role="tab" aria-selected="true" data-v="home">Home</button>
+<button role="tab" aria-selected="false" data-v="learn">Learn</button>
+<button role="tab" aria-selected="false" data-v="hear">Hear them spoken</button>
+<button role="tab" aria-selected="false" data-v="dlg">Stories</button>
+<button role="tab" aria-selected="false" data-v="say">Say it</button>
+<button role="tab" aria-selected="false" data-v="quiz">Quiz</button>
+<button role="tab" aria-selected="false" data-v="mod">Clip questions</button>
+<span class="sync" id="saved" aria-live="polite">Progress is saved in this browser</span>
+<button id="themeBtn" class="themebtn" type="button"></button>
+</nav>
+</div></header>
+<main>
+<section class="view band" id="v-home"><div class="wrap">
  <div class="top-grid">
   <div>
    <div class="nb"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg><p>Dags att lära sig. Time to learn: be curious today.</p></div>
@@ -257,43 +339,31 @@ table th{font:500 13px var(--sans)}
   </div>
   <div><div class="bars" id="bars" aria-label="Your progress"></div></div>
  </div>
- <div class="strip" id="strip" aria-hidden="true"></div>
- <div class="stats" id="stats"></div>
- <p class="saved" id="saved" aria-live="polite"></p>
-
- <div class="tabs" role="tablist">
-  <button role="tab" aria-selected="true" data-v="learn">Learn</button>
-  <button role="tab" aria-selected="false" data-v="quiz">Quiz</button>
-  <button role="tab" aria-selected="false" data-v="say">Say it</button>
-  <button role="tab" aria-selected="false" data-v="hear">Hear them spoken</button>
-  <button role="tab" aria-selected="false" data-v="dlg">Stories</button>
-  <button role="tab" aria-selected="false" data-v="list">All 100</button>
- </div>
-
- <section class="view" id="v-learn">
-  <div class="qinfo"><span id="qcount"></span><label>New words a day <select id="perday"><option>5</option><option selected>10</option><option>15</option><option>25</option></select></label></div>
-  <div id="learnbox"></div>
- </section>
-
- <section class="view" id="v-quiz" hidden></section>
-
- <section class="view" id="v-say" hidden>
-  <div class="drill">
-   <div class="top"><span>Shadowing drill</span><span id="d-step"></span></div>
-   <p class="d-word" id="d-word"></p>
-   <p class="d-chunk" id="d-chunk"></p>
-   <p class="d-sent" id="d-sent"></p>
-   <p class="hint" id="d-stat" aria-live="polite">Press Start: the word, then the phrase, with a pause after each to repeat it out loud. Then hear it in real speech under Hear them spoken.</p>
-   <div class="row"><button class="btn pri" id="d-play">Start drill</button><button class="btn" id="d-next">Next word</button></div>
+ <div class="homego" id="homego"></div>
+</div></section>
+<section class="view band" id="v-learn" hidden><div class="wrap">
+ <div class="gstats" id="stats"></div>
+ <div class="gbar" id="strip" aria-hidden="true"></div>
+ <p class="unlock" id="unlock" aria-live="polite"></p>
+ <div class="learn2">
+  <div>
+   <div class="qinfo"><span id="qcount"></span><label>New words a day <select id="perday"><option>5</option><option selected>10</option><option>15</option><option>25</option></select></label></div>
+   <div id="learnbox"></div>
   </div>
-  <div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="onlyL"> Only words I’ve started</label>
-   <select id="sayUnit" aria-label="Unit"><option value="-1">All units</option><option value="0">Unit 1 · words 1–25</option><option value="1">Unit 2 · 26–50</option><option value="2">Unit 3 · 51–75</option><option value="3">Unit 4 · 76–100</option></select></div>
-  <input class="srch" id="q" type="search" placeholder="Find a word, e.g. skulle" aria-label="Find a word">
-  <div id="saylist"></div>
- </section>
-
- <section class="view" id="v-hear" hidden>
-  <div class="hstage">
+  <div class="reg">
+   <h2>The register</h2>
+   <div class="hint">Ranked from most to least frequent. Tap a word to look at its card without changing its schedule.</div>
+   <div class="filters"><span class="seg" id="lf"><button data-f="all" aria-pressed="true">All</button><button data-f="new" aria-pressed="false">Not started</button><button data-f="lrn" aria-pressed="false">Learning</button><button data-f="lnt" aria-pressed="false">Learnt</button><button data-f="mst" aria-pressed="false">Mastered</button><button data-f="due" aria-pressed="false">Due</button></span></div>
+   <ol id="list"></ol>
+   <details class="bkbox"><summary>Back up your progress</summary>
+    <p class="hint">Progress saves automatically. To move it to another browser or device, copy this code and paste it there.</p>
+    <textarea id="bk" aria-label="Progress code" readonly></textarea>
+    <div class="backup"><button class="btn sm" id="bkcopy">Copy code</button><button class="btn sm" id="bkload">Load pasted code</button><button class="btn sm" id="reset">Reset all progress</button></div>
+   </details>
+  </div>
+ </div>
+</div></section>
+<section class="view band" id="v-hear" hidden><div class="wrap hear"><div class="hwords" id="hwords" aria-label="Words"></div><div><div class="hstage">
    <div class="top"><h2 id="hWord"></h2><span id="hEn" style="color:var(--mute)"></span><span class="count" id="hCount"></span></div>
    <div class="screen"><div id="hyt"></div>
     <div class="cap" id="cap"><span id="capT"></span></div>
@@ -314,23 +384,31 @@ table th{font:500 13px var(--sans)}
    <div><h3>Athina: fast, casual Stockholm</h3><p>A young Swedish YouTuber filming her everyday life in Stockholm. She says herself that she talks fast (<i>jag pratar väldigt fort</i>). Listen for real spoken forms: <i>de</i> and <i>dem</i> both said “dom”, a silent t in <i>det</i>, and fillers like <i>typ</i>, <i>liksom</i>, <i>ju</i> and <i>som sagt</i>. She drops English in mid-sentence (<i>makes no sense</i>, <i>online shopping</i>). Copy her rhythm and the rise and fall of her sentences.</p></div>
    <div><h3>How to use Shadow</h3><p>Turn on Shadow and the clip pauses for as long as it lasts, so you can repeat it out loud, then it plays again. Start at 0.8×, then match her at 1×. Copy the melody before the words.</p></div>
   </div>
- </section>
+ </div></div></section>
+<section class="view band" id="v-dlg" hidden><div class="wrap" id="dlgbox"></div></section>
+ <section class="view band" id="v-say" hidden><div class="wrap">
+  <div class="drill">
+   <div class="top"><span>Shadowing drill</span><span id="d-step"></span></div>
+   <p class="d-word" id="d-word"></p>
+   <p class="d-chunk" id="d-chunk"></p>
+   <p class="d-sent" id="d-sent"></p>
+   <p class="hint" id="d-stat" aria-live="polite">Press Start: the word, then the phrase, with a pause after each to repeat it out loud. Then hear it in real speech under Hear them spoken.</p>
+   <div class="row"><button class="btn pri" id="d-play">Start drill</button><button class="btn" id="d-next">Next word</button></div>
+  </div>
+  <div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="onlyL"> Only words I’ve started</label>
+   <select id="sayUnit" aria-label="Unit"><option value="-1">All units</option><option value="0">Unit 1 · words 1–25</option><option value="1">Unit 2 · 26–50</option><option value="2">Unit 3 · 51–75</option><option value="3">Unit 4 · 76–100</option></select></div>
+  <input class="srch" id="q" type="search" placeholder="Find a word, e.g. skulle" aria-label="Find a word">
+  <div id="saylist"></div>
+ </div></section>
 
- <section class="view" id="v-dlg" hidden><div id="dlgbox"></div></section>
 
- <section class="view" id="v-list" hidden>
-  <div class="row" style="margin-top:0"><select id="lf" aria-label="Filter"><option value="all">All words</option><option value="new">New</option><option value="lrn">Learning</option><option value="lnt">Learnt</option><option value="mst">Mastered</option><option value="due">Due now</option></select></div>
-  <table class="stack" style="margin-top:12px"><thead><tr><th>#</th><th>Swedish</th><th>English</th><th>Status</th><th>Next review</th></tr></thead><tbody id="tbody"></tbody></table>
-  <h3 style="margin-top:28px">Back up your progress</h3>
-  <p class="hint">Progress saves automatically. To move it to another browser or device, copy this code and paste it there.</p>
-  <textarea id="bk" aria-label="Progress code" readonly></textarea>
-  <div class="backup"><button class="btn sm" id="bkcopy">Copy code</button><button class="btn sm" id="bkload">Load pasted code</button><button class="btn sm" id="reset">Reset all progress</button></div>
- </section>
-
+<section class="view band" id="v-quiz" hidden></section>
+<section class="view band" id="v-mod" hidden><div class="wrap" id="modbox"></div></section>
+</main>
  <div class="dock" id="dock" hidden><div class="dhead"><b id="dtitle">Athina</b><button class="say" id="dclose" aria-label="Close video">✕</button></div><div class="pv"><div id="ytp"></div></div><div class="drow"><button class="say" id="dagain">↺ Again</button><button class="say" id="dslow">Slow 0.75×</button><a class="say" id="dyt" href="#" target="_blank" rel="noopener">YouTube ↗</a></div></div>
 
- <p class="foot" id="foot">Word order: the 8 Sidor frequency list (easy-Swedish news, MayADevBe on GitHub) cross-checked against OpenSubtitles spoken-Swedish counts (hermitdave/FrequencyWords). Each word is ranked by the geometric mean of its two ranks; words only common in news (internet, Sverige, corona…) and the site’s “Lyssna” button drop out. “Sounds like” is a rough guide to everyday Stockholm speech. Word, phrase and dialogue audio: ElevenLabs (voices Olivia and Elin). Athina’s clips: her two Swedish-speaking vlogs, cut on her own Swedish caption timings and played through YouTube’s embedded player; English translations are mine. Pronunciation marking: with an Azure Speech key (Stories tab), Azure’s pronunciation assessment scores every recording against the exact words of the line you recorded it on: accuracy, fluency, completeness and each word. Without a key, the browser’s speech recognition checks which words it heard, which measures clarity rather than accent.</p>
-</div>
+
+<footer class="band"><div class="wrap foot" id="foot">Word order: the 8 Sidor frequency list (easy-Swedish news, MayADevBe on GitHub) cross-checked against OpenSubtitles spoken-Swedish counts (hermitdave/FrequencyWords). Each word is ranked by the geometric mean of its two ranks; words only common in news (internet, Sverige, corona…) and the site’s “Lyssna” button drop out. “Sounds like” is a rough guide to everyday Stockholm speech. Word, phrase and dialogue audio: ElevenLabs (voices Olivia and Elin). Athina’s clips: her two Swedish-speaking vlogs, cut on her own Swedish caption timings and played through YouTube’s embedded player; English translations are mine. Pronunciation marking: with an Azure Speech key (Stories tab), Azure’s pronunciation assessment scores every recording against the exact words of the line you recorded it on: accuracy, fluency, completeness and each word. Without a key, the browser’s speech recognition checks which words it heard, which measures clarity rather than accent.</div></footer>
 <script>window.PRACTICE_URL="https://toritoritime.github.io/swedish-50/";</script>
 <script src="data.js"></script>
 <script src="app.js"></script>
