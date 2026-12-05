@@ -113,11 +113,12 @@ function hShow(){const L=hList();if(!L.length)return;if(!L.includes(HS.i))HS.i=L
  const yt0=ytOk&&window.YT&&YT.Player;$("miss").hidden=!!yt0;
  if(!yt0&&!ytFail)$("miss").innerHTML="<div>Loading the player…</div>";else if(!yt0)$("miss").innerHTML=`<div>Claude pages can’t play videos inside them.<br><a href="${ytl(c.v,c.s)}" target="_blank" rel="noopener">Watch this line on YouTube ↗</a>${window.PRACTICE_URL&&location.href.indexOf(window.PRACTICE_URL)!==0?`<br>or open the <a href="${window.PRACTICE_URL}#hear" target="_blank" rel="noopener">practice site</a>, where clips play here.`:""}</div>`;
  try{history.replaceState(null,"","#hear")}catch(e){}}
+function noCC(){const f=()=>{try{hp.setOption("captions","track",{});hp.unloadModule("captions");hp.unloadModule("cc")}catch(x){}};f();setTimeout(f,250);setTimeout(f,900)}
 function hStop(){HS.run++;clearInterval(hpPoll);try{hp&&hp.pauseVideo()}catch(e){}$("pPlay").textContent="▶ Play"}
 function hSeg(c){return new Promise(res=>{const me=HS.run,end=c.e+.2;const go=()=>{try{hp.setPlaybackRate(HS.rate)}catch(e){}hp.loadVideoById({videoId:VID[c.v][0],startSeconds:Math.max(0,c.s-.15)});clearInterval(hpPoll);
   const t0=performance.now();hpPoll=setInterval(()=>{let t=0;try{t=hp.getCurrentTime()}catch(e){}if(me!==HS.run){clearInterval(hpPoll);return res(false)}
    if(t>=end||performance.now()-t0>(c.e-c.s)/HS.rate*1000+9000){clearInterval(hpPoll);try{hp.pauseVideo()}catch(e){}res(true)}},40)};
-  if(hp&&hpReady)go();else if(!hp){hp=new YT.Player("hyt",{playerVars:{playsinline:1,rel:0,controls:0,disablekb:1,cc_load_policy:0,iv_load_policy:3,modestbranding:1,fs:0},events:{onReady:()=>{hpReady=true;go()},onStateChange:e=>{if(e.data===1||e.data===3){try{hp.unloadModule("captions");hp.unloadModule("cc")}catch(x){}}}}})}else setTimeout(()=>hpReady?go():res(false),1500)})}
+  if(hp&&hpReady)go();else if(!hp){hp=new YT.Player("hyt",{playerVars:{playsinline:1,rel:0,controls:0,disablekb:1,cc_load_policy:0,iv_load_policy:3,modestbranding:1,fs:0},events:{onReady:()=>{hpReady=true;go()},onStateChange:e=>{if(e.data===1||e.data===3)noCC()}}})}else setTimeout(()=>hpReady?go():res(false),1500)})}
 async function hPlay(){if(!(ytOk&&window.YT&&YT.Player)){window.open(ytl(W[HS.i].clip.v,W[HS.i].clip.s),"_blank");return}
  stopAudio();dStop();const me=++HS.run;$("pPlay").textContent="■ Stop";const c=W[HS.i].clip;
  do{const ok=await hSeg(c);if(!ok||me!==HS.run)return;
