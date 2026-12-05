@@ -142,20 +142,106 @@ document.querySelectorAll("#spk [data-s]").forEach(b=>b.onclick=()=>{HS.spk=b.da
 $("hUnit").onchange=e=>{HS.unit=+e.target.value;hStop();hShow()};
 function openHear(i){HS.i=i;tab("hear");hPlay()}
 
-/* ---------- quiz ---------- */
-let Q=[],qi=0,score=0;
-function startQuiz(){const seen=W.map((_,i)=>i).filter(i=>st(i));const pool=seen.length>=4?seen:W.map((_,i)=>i).slice(0,25);
- Q=shuffle(pool.slice()).slice(0,10).map((i,k)=>({i,sv2en:k%2===0}));qi=0;score=0;drawQ()}
-function drawQ(){const v=$("v-quiz");
- if(qi>=Q.length){v.innerHTML=`<p class="hint">Quiz finished</p><p class="score">${score}/${Q.length}</p><p class="sub">${score>=Q.length-1?"Jättebra!":score>=Q.length*.6?"Bra jobbat! Missed words are due again now.":"Keep going. Missed words are due again now so you’ll see them in Learn."}</p><div class="row"><button class="btn pri" id="qa">New quiz</button><button class="btn" id="qc">Back to Learn</button></div>`;$("qa").onclick=startQuiz;$("qc").onclick=()=>tab("learn");return}
- const q=Q[qi],w=W[q.i],k=q.sv2en?"en":"w";const opts=shuffle([q.i,...shuffle(W.map((_,i)=>i).filter(i=>i!==q.i&&W[i].en!==w.en)).slice(0,3)]);
- v.innerHTML=`<div class="qinfo"><span>Question ${qi+1} of ${Q.length}${Q.length<10?" (quizzing the words you’ve met)":""}</span><span>Score ${score}</span></div><div class="qbar"><i style="width:${qi/Q.length*100}%"></i></div>
- <p class="qword">${esc(q.sv2en?w.w:w.en)}</p><p class="hint" style="margin:0 0 16px">${q.sv2en?"What does this mean?":"How do you say this in Swedish?"}</p>
- <div class="opts">${opts.map(o=>`<button class="opt" data-o="${o}">${esc(W[o][k])}</button>`).join("")}</div><p class="fb" id="fb" aria-live="polite"></p>`;
- if(q.sv2en)play(w.aw,w.w);
- v.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{const ok=+b.dataset.o===q.i;v.querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(+x.dataset.o===q.i)x.classList.add("ok")});if(!ok)b.classList.add("no");
-  if(ok)score++;else if(st(q.i)){S.words[w.w]=next(st(q.i),0);save();drawStats();drawList()}
-  $("fb").innerHTML=(ok?`<span style="color:var(--good)">Rätt!</span> `:`<span style="color:var(--bad)">Inte riktigt.</span> `)+`${esc(w.w)} = ${esc(w.en)}. <button class="btn sm pri" id="nx" style="margin-left:8px">Next</button>`;$("nx").onclick=()=>{qi++;drawQ()};$("nx").focus()})}
+/* ---------- quiz: five levels, harder as you learn more ---------- */
+const QT={mcMean:"Pick the meaning",mcSv:"Pick the Swedish",listenMean:"Listen and pick the meaning",typeSv:"Type the Swedish",saySv:"Say it in Swedish",fillGap:"Fill the gap",listenType:"Listen and type",typeGap:"Type the missing word",sayLine:"Say the whole line"};
+const QL=[
+ {n:"Starter",need:0,d:"Mostly multiple choice, both directions, plus two typed answers. Spelling is forgiving: missing å, ä, ö and small typos are fine.",mix:{mcMean:4,mcSv:4,typeSv:2}},
+ {n:"Getting going",need:15,d:"Adds listening (hear the Swedish, pick the meaning) and your first spoken answers. The wrong options now look more alike.",mix:{mcMean:2,mcSv:2,listenMean:2,typeSv:2,saySv:2}},
+ {n:"Building",need:35,d:"Fill gaps in Athina’s real lines, write down a word you hear, and more speaking. Typos now count as wrong (å, ä and ö are still forgiven).",mix:{mcSv:1,listenMean:2,fillGap:2,typeSv:2,saySv:2,listenType:1}},
+ {n:"Confident",need:60,d:"Type the missing word into Athina’s lines, and say whole sentences out loud with the gap filled in. å, ä and ö now count.",mix:{fillGap:1,typeGap:2,typeSv:2,listenType:2,saySv:1,sayLine:2}},
+ {n:"Fluent",need:85,d:"No multiple choice at all: everything is typed or spoken, mostly in full sentences.",mix:{typeGap:3,typeSv:1,listenType:2,sayLine:3,saySv:1}}];
+const learntN=()=>W.filter((_,i)=>/lnt|mst/.test(status(i))).length,studiedN=()=>W.filter((_,i)=>st(i)).length;
+const myLevel=()=>{const n=learntN();let l=0;QL.forEach((x,k)=>{if(n>=x.need)l=k});return l};
+let QZ=null,qSel=null;
+function qInit(){S.quizHist=S.quizHist||[];S.quizBest=S.quizBest||{};S.quizMiss=S.quizMiss||{}}
+function drawQuizHome(){qInit();stopQuiz();const L=myLevel(),n=learntN(),sn=studiedN();if(qSel==null||qSel>L)qSel=L;const nx=QL[L+1];
+ $("v-quiz").innerHTML=`<div class="qwrap"><h2 style="font-size:26px;margin-top:0">Quiz</h2>
+ <p style="font-size:17px;max-width:68ch">Ten quick questions on the words you’ve studied: some multiple choice, some typed, some spoken. The more words you’ve <i>learnt</i>, the harder it gets. Words you get wrong come up more often.</p>
+ <p style="font-size:17px;margin-bottom:4px"><b>Your level: ${L+1} · ${QL[L].n}</b> <span class="hint">· ${n} words learnt, ${sn} studied</span></p>
+ <div class="pbar"><i style="width:${nx?Math.round((n-QL[L].need)/(nx.need-QL[L].need)*100):100}%"></i></div><p class="hint" style="margin-top:4px">${nx?`Level ${L+2} opens at ${nx.need} words learnt (${nx.need-n} to go). A word counts as learnt once you’ve remembered it after a gap of 3 days or more in Learn.`:"You’ve reached the top level."}</p>
+ <div class="ladder">${QL.map((x,k)=>{const open=k<=L,b=S.quizBest[k];return `<button class="rung" data-l="${k}" aria-pressed="${k===qSel}" ${open?"":"disabled"}><span class="n">${k+1}</span>
+  <span class="t"><b>${x.n}</b><span class="hint" style="margin:0">${k===0?"always open":open?`from ${x.need} words learnt`:`opens at ${x.need} words learnt`}${open&&b!=null?` · best ${b}/10`:""}</span></span>
+  <span><span class="d">${x.d}</span><span class="chips">${Object.keys(x.mix).map(t=>`<span class="chip">${QT[t]}</span>`).join("")}</span></span></button>`}).join("")}</div>
+ <div class="ctrls" style="margin-top:14px"><button class="btn pri" id="qgo">Start a level ${qSel+1} quiz →</button></div>
+ ${sn<4?`<p class="hint">You haven’t studied many words yet, so this round uses unit 1’s words.</p>`:""}
+ ${S.quizHist.length?`<h3 style="margin-top:26px;font-size:19px">Recent rounds</h3><table><tbody><tr><th>When</th><th>Level</th><th>Score</th></tr>${S.quizHist.slice(0,8).map(h=>`<tr><td>${new Date(h.t).toLocaleString([], {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})}</td><td>${h.l+1} · ${QL[h.l].n}</td><td>${h.s} / ${h.n}</td></tr>`).join("")}</tbody></table>`:""}
+ <p class="hint" style="margin-top:18px">Spoken answers use your microphone and the same marking as the Stories${azGet()?" (Azure)":""}. The quiz doesn’t change your Learn schedule.</p></div>`;
+ document.querySelectorAll(".rung").forEach(r=>r.onclick=()=>{qSel=+r.dataset.l;drawQuizHome()});$("qgo").onclick=()=>startQuiz(qSel)}
+const strip=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"");
+const ALT={de:["dom"],dem:["dom"],mig:["mej"],dig:["dej"],sig:["sej"],något:["nåt"],någon:["nån"],och:["å"]};
+function checkTyped(ans,w,lvl){const a=ans.trim().toLowerCase().replace(/[.!?,;:"“”]/g,"").replace(/\s+/g," ");const ok=[w.w,...(ALT[w.w]||[])];
+ if(!a)return{ok:false};for(const t of ok){if(a===t)return{ok:true,exact:true}}
+ if(lvl<=2){for(const t of ok){if(strip(a)===strip(t))return{ok:true,note:`Mind the letters: it’s spelled “${w.w}”.`}}}
+ if(lvl<=1){for(const t of ok){if(t.length>=4&&lev(strip(a),strip(t))<=1)return{ok:true,note:`Small typo: it’s spelled “${w.w}”.`}}}
+ return{ok:false}}
+function pickWords(lvl,n){const studied=W.map((_,i)=>i).filter(i=>st(i));const pool=studied.length>=4?studied:W.map((_,i)=>i).slice(0,25);
+ const wt=i=>1+3*(S.quizMiss[W[i].w]||0)+(st(i)?st(i).l||0:0)+(lvl>=2&&/lrn/.test(status(i))?1:0);
+ const out=[];const p=pool.slice();while(out.length<n&&p.length){const tot=p.reduce((a,i)=>a+wt(i),0);let r=Math.random()*tot,k=0;for(;k<p.length;k++){r-=wt(p[k]);if(r<=0)break}out.push(p.splice(Math.min(k,p.length-1),1)[0])}
+ while(out.length<n)out.push(pool[Math.floor(Math.random()*pool.length)]);return out}
+function distract(i,lvl,key){const w=W[i];let c=W.map((_,k)=>k).filter(k=>k!==i&&W[k][key]!==w[key]&&W[k].en!==w.en);
+ if(lvl>=1){const sim=c.filter(k=>W[k].pos===w.pos||(key==="w"&&(W[k].w[0]===w.w[0]||Math.abs(W[k].w.length-w.w.length)<=1)));if(sim.length>=3)c=sim}
+ return shuffle(c).slice(0,3)}
+function startQuiz(lvl){qInit();const mix=QL[lvl].mix;let types=[];for(const [t,c] of Object.entries(mix))for(let k=0;k<c;k++)types.push(t);types=shuffle(types).slice(0,10);
+ const words=pickWords(lvl,10);const needClip=t=>/fillGap|typeGap|sayLine/.test(t);
+ const qs=types.map((t,k)=>{let i=words[k];if(needClip(t)&&!W[i].clip){const alt=words.concat(W.map((_,x)=>x)).find(x=>W[x].clip&&st(x))??W.findIndex(x=>x.clip);i=alt}return{t,i}});
+ QZ={lvl,qs,k:0,score:0,res:[]};drawQ()}
+function stopQuiz(){if(QZ&&QZ.stop)try{QZ.stop()}catch(e){}stopAudio()}
+const gapLine=(i,fill)=>{const w=W[i],c=w.clip;return esc(c.t).replace(wre(w.w),(m,p1,p2)=>p1+(fill?`<b class="gapw">${p2}</b>`:`<span class="gap">_____</span>`))};
+function drawQ(){const v=$("v-quiz"),Z=QZ;if(Z.k>=Z.qs.length)return quizDone();
+ const q=Z.qs[Z.k],w=W[q.i],t=q.t;let body="";
+ const mc=(opts,key)=>`<div class="opts">${opts.map(o=>`<button class="opt" data-o="${o}">${esc(W[o][key])}</button>`).join("")}</div>`;
+ if(t==="mcMean")body=`<p class="qword">${esc(w.w)} <button class="say" id="qhear" aria-label="Hear it">▶</button></p><p class="hint">What does it mean?</p>`+mc(shuffle([q.i,...distract(q.i,Z.lvl,"en")]),"en");
+ if(t==="mcSv")body=`<p class="qword">${esc(w.en)}</p><p class="hint">How do you say this in Swedish?</p>`+mc(shuffle([q.i,...distract(q.i,Z.lvl,"w")]),"w");
+ if(t==="listenMean")body=`<p class="qword"><button class="btn pri sm" id="qhear">▶ Play the word</button></p><p class="hint">Listen. What does it mean?</p>`+mc(shuffle([q.i,...distract(q.i,Z.lvl,"en")]),"en");
+ if(t==="fillGap")body=`<p class="qline">${gapLine(q.i)}</p><p class="hint">${esc(w.clip.en)}</p><p class="hint">Which word fills the gap?</p>`+mc(shuffle([q.i,...distract(q.i,Math.max(1,Z.lvl),"w")]),"w");
+ const typeBox=`<form id="qform" class="row" autocomplete="off"><input class="srch" style="margin:0;flex:1 1 220px" id="qin" lang="sv" autocapitalize="off" spellcheck="false" placeholder="Type it in Swedish"><button class="btn pri sm" type="submit">Check</button></form><div class="row" style="margin-top:6px">${"åäö".split("").map(c=>`<button class="say" type="button" data-ch="${c}">${c}</button>`).join("")}</div>`;
+ if(t==="typeSv")body=`<p class="qword">${esc(w.en)}</p><p class="hint">Type the Swedish word.</p>`+typeBox;
+ if(t==="listenType")body=`<p class="qword"><button class="btn pri sm" id="qhear">▶ Play the word</button></p><p class="hint">Listen and type what you hear.</p>`+typeBox;
+ if(t==="typeGap")body=`<p class="qline">${gapLine(q.i)}</p><p class="hint">${esc(w.clip.en)}</p><p class="hint">Type the missing word.</p>`+typeBox;
+ const micBox=`<div class="row"><button class="btn rec" id="qrec">● Record your answer</button></div><div class="lvl" aria-hidden="true"><i id="qlvl"></i></div>`;
+ if(t==="saySv")body=`<p class="qword">${esc(w.en)}</p><p class="hint">Say the Swedish word out loud.</p>`+micBox;
+ if(t==="sayLine")body=`<p class="qline">${gapLine(q.i)}</p><p class="hint">${esc(w.clip.en)}</p><p class="hint">Say the whole line out loud, with the missing word filled in.</p>`+micBox;
+ v.innerHTML=`<div class="qwrap"><div class="qinfo"><span>Level ${Z.lvl+1} · ${QL[Z.lvl].n} · question ${Z.k+1} of ${Z.qs.length}</span><span>Score ${Z.score}</span></div><div class="qbar"><i style="width:${Z.k/Z.qs.length*100}%"></i></div>
+ <span class="chip">${QT[t]}</span><div id="qbody">${body}</div><div class="fb" id="fb" aria-live="polite"></div>
+ <div class="row"><button class="link" id="qquit">← Leave this round</button></div></div>`;
+ $("qquit").onclick=()=>{stopQuiz();QZ=null;drawQuizHome()};
+ const hear=$("qhear");if(hear){hear.onclick=()=>play(w.aw,w.w);if(t!=="mcMean")setTimeout(()=>play(w.aw,w.w),300)}
+ v.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{const ok=+b.dataset.o===q.i;v.querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(+x.dataset.o===q.i)x.classList.add("ok")});if(!ok)b.classList.add("no");answer(ok,ok?"":`It’s “${w.w}”.`)});
+ const f=$("qform");if(f){const inp=$("qin");inp.focus();v.querySelectorAll("[data-ch]").forEach(b=>b.onclick=()=>{const p=inp.selectionStart??inp.value.length;inp.value=inp.value.slice(0,p)+b.dataset.ch+inp.value.slice(p);inp.focus();inp.setSelectionRange(p+1,p+1)});
+  f.onsubmit=e=>{e.preventDefault();if(inp.disabled)return;const r=checkTyped(inp.value,w,Z.lvl);inp.disabled=true;f.querySelector("button[type=submit]").disabled=true;inp.style.borderColor=r.ok?"var(--good)":"var(--bad)";answer(r.ok,r.ok?(r.note||""):`It’s “${w.w}”${inp.value.trim()?`, not “${esc(inp.value.trim())}”`:""}.`)}}
+ const rb=$("qrec");if(rb)rb.onclick=async()=>{if(rb.dataset.on){Z.stop&&Z.stop();return}const ref=t==="sayLine"?w.clip.t:w.w;rb.dataset.on=1;rb.textContent="■ Stop";$("fb").innerHTML=`<span class="hint">Listening…</span>`;
+  let r;try{r=await captureSpeech(ref,"qlvl",fn=>Z.stop=fn)}catch(e){r={err:String(e.message||e)}}delete rb.dataset.on;rb.disabled=true;rb.textContent="● Recorded";
+  if(r.err&&r.s==null){$("fb").innerHTML=`<span style="color:var(--bad)">${esc(r.err)}</span>`;rb.disabled=false;rb.textContent="● Try again";return}
+  const pass=r.s!=null&&r.s>=(t==="sayLine"?65:60);Z.lastBlob=r.blob;
+  answer(pass,`${r.s!=null?`Score ${r.s}%`:"Not marked"} · heard “${esc(r.heard||"nothing")}”. ${t==="sayLine"?`The line: “${esc(w.clip.t)}”.`:`It’s “${esc(w.w)}”.`}`,true)};
+}
+function answer(ok,msg,spoken){const Z=QZ,q=Z.qs[Z.k],w=W[q.i];if(Z.answered)return;Z.answered=true;
+ if(ok)Z.score++;S.quizMiss[w.w]=Math.max(0,(S.quizMiss[w.w]||0)+(ok?-1:1));Z.res.push({t:q.t,i:q.i,ok});
+ if(/fillGap|typeGap|sayLine/.test(q.t)){const ql=document.querySelector(".qline");if(ql)ql.innerHTML=gapLine(q.i,true)}
+ $("fb").innerHTML=`${ok?`<b style="color:var(--good)">Rätt!</b>`:`<b style="color:var(--bad)">Inte riktigt.</b>`} ${msg} <span class="hint">${esc(w.w)} = ${esc(w.en)}</span>
+ <div class="row"><button class="say" id="qw">▶ ${esc(w.w)}</button>${/fillGap|typeGap|sayLine/.test(q.t)&&w.clip?`<a class="say" data-clip="${q.i}" href="${ytl(w.clip.v,w.clip.s)}" target="_blank" rel="noopener">▶ Athina’s line</a>`:""}${spoken&&Z.lastBlob?`<button class="say" id="qme">▶ My answer</button>`:""}<span style="flex:1"></span><button class="btn sm pri" id="qnext">${Z.k===Z.qs.length-1?"See my score":"Next →"}</button></div>`;
+ $("qw").onclick=()=>play(w.aw,w.w);if($("qme"))$("qme").onclick=()=>play(URL.createObjectURL(Z.lastBlob),"");
+ $("qnext").onclick=()=>{stopAudio();Z.k++;Z.answered=false;Z.lastBlob=null;drawQ()};$("qnext").focus();save()}
+function quizDone(){const Z=QZ;S.quizHist.unshift({t:now(),l:Z.lvl,s:Z.score,n:Z.qs.length});S.quizHist=S.quizHist.slice(0,30);S.quizBest[Z.lvl]=Math.max(S.quizBest[Z.lvl]??0,Z.score);save();
+ $("v-quiz").innerHTML=`<div class="qwrap"><p class="hint">Level ${Z.lvl+1} · ${QL[Z.lvl].n}</p><p class="score">${Z.score}/${Z.qs.length}</p><p class="sub">${Z.score>=9?"Jättebra!":Z.score>=6?"Bra jobbat! The words you missed will come up more often.":"Keep going. The words you missed will come up more often."}</p>
+ <table style="margin-top:14px"><tbody><tr><th></th><th>Word</th><th>Question</th></tr>${Z.res.map(r=>`<tr><td style="color:${r.ok?"var(--good)":"var(--bad)"};font-weight:800">${r.ok?"✓":"✗"}</td><td><b>${esc(W[r.i].w)}</b> <span class="hint">${esc(W[r.i].en)}</span></td><td class="hint">${QT[r.t]}</td></tr>`).join("")}</tbody></table>
+ <div class="ctrls" style="margin-top:14px"><button class="btn pri" id="qa">Another level ${Z.lvl+1} round</button><button class="btn" id="qh">Back to levels</button></div></div>`;
+ $("qa").onclick=()=>startQuiz(Z.lvl);$("qh").onclick=()=>{QZ=null;drawQuizHome()}}
+/* one spoken answer: records until you pause, then marks it (Azure if a key is saved, otherwise the browser) */
+async function captureSpeech(ref,lvlId,setStop){
+ const stream=await getMic();const useAz=!!azGet(),useSR=!useAz&&!!SR;const chunks=[],alts=[];
+ const mr=new MediaRecorder(stream);mr.ondataavailable=e=>e.data.size&&chunks.push(e.data);let rg=null,raf=0;
+ const stop=()=>{if(mr.state!=="inactive")mr.stop();try{rg&&rg.stop()}catch(e){}cancelAnimationFrame(raf)};setStop(stop);
+ const recDone=new Promise(r=>mr.onstop=r);let srDone=Promise.resolve();let srFail=!useSR;
+ if(useSR){rg=new SR();rg.lang="sv-SE";rg.maxAlternatives=5;rg.interimResults=false;srDone=new Promise(r=>{rg.onresult=e=>{for(const x of e.results)for(let k=0;k<x.length;k++)alts.push(x[k].transcript)};rg.onend=()=>{if(mr.state!=="inactive")mr.stop();r()};rg.onerror=e=>{if(/network|not-allowed|service-not-allowed|language-not-supported/.test(e.error))srFail=true}});try{rg.start()}catch(e){srFail=true}}
+ mr.start();
+ try{const ac=new (window.AudioContext||window.webkitAudioContext)(),an=ac.createAnalyser();ac.createMediaStreamSource(stream).connect(an);an.fftSize=512;const buf=new Uint8Array(512);let spoke=false,quiet=0,t0=performance.now();
+  const tick=()=>{an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));const lv=Math.min(1,m/60);const el=$(lvlId);if(el)el.style.width=lv*100+"%";if(lv>.15){spoke=true;quiet=0}else if(spoke)quiet+=16;
+   if((spoke&&quiet>1300)||performance.now()-t0>12000){stop();ac.close();return}raf=requestAnimationFrame(tick)};tick()}catch(e){setTimeout(stop,6000)}
+ await recDone;await Promise.race([srDone,wait(2500)]);const blob=new Blob(chunks,{type:mr.mimeType||"audio/webm"});
+ if(useAz){try{const a=await azureAssess(blob,ref);return{blob,s:a.s,heard:a.heard}}catch(e){return{blob,s:null,heard:"",err:"Azure couldn’t mark it: "+(e.message||e)}}}
+ if(srFail)return{blob,s:null,heard:"",err:"This browser can’t mark spoken answers. Add an Azure key under Stories, or use Chrome, Edge or Safari online."};
+ const sc=scoreLine(ref,alts.length?alts:[""]);return{blob,s:sc.s,heard:sc.heard||""}}
 
 /* ---------- say it ---------- */
 const wre=w=>new RegExp("(^|[^\\p{L}])("+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")(?=[^\\p{L}]|$)","iu");
@@ -244,9 +330,9 @@ function storyHead(d,mode){const n=DL.indexOf(d)+1,u=d.unit;
  return `<button class="link" id="back">← All stories</button>
  <h2 style="margin-top:12px;font-size:28px">Story ${n}: ${esc(d.title)} <span class="hint" style="font-size:18px;font-weight:500"><i>${esc(d.en)}</i></span></h2>
  <div class="hint" style="font-size:15px">${esc(d.scene)} Underlined: your new words ${u*25+1}–${u*25+25}. Hover over or tap any word for its meaning.</div>
- <div class="pills"><button class="pill" data-t="listen" aria-pressed="${mode==="listen"}">1 · Listen</button><button class="pill" data-t="speak" aria-pressed="${mode==="speak"}">2 · Speak</button></div>`}
+ <div class="pills"><button class="spill" data-t="listen" aria-pressed="${mode==="listen"}">1 · Listen</button><button class="spill" data-t="speak" aria-pressed="${mode==="speak"}">2 · Speak</button></div>`}
 function bindStoryHead(d){$("back").onclick=()=>{stopAll();drawDlgList()};
- document.querySelectorAll(".pills .pill").forEach(p=>p.onclick=()=>{stopAll();p.dataset.t==="listen"?openDlg(d.id):startPractice(d)})}
+ document.querySelectorAll(".pills .spill").forEach(p=>p.onclick=()=>{stopAll();p.dataset.t==="listen"?openDlg(d.id):startPractice(d)})}
 function openDlg(id){
  const d=DL.find(x=>x.id===id);stopAll();const first=d.lines[0].sp;
  $("dlgbox").innerHTML=storyHead(d,"listen")+`<div class="ctrls"><button class="btn pri" id="all">▶ Play the story</button><span class="seg" id="srate"><button data-v="slow" aria-pressed="${DS.rate<1}">Slow</button><button data-v="normal" aria-pressed="${DS.rate===1}">Normal</button></span><button class="btn" id="enb">${DS.en?"Hide English":"Show English"}</button></div>
@@ -406,7 +492,7 @@ $("reset").onclick=e=>{const b=e.currentTarget;if(b.dataset.c){S={v:1,words:{},d
 /* ---------- tabs ---------- */
 function tab(name){document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===name));
  ["learn","quiz","say","hear","dlg","list"].forEach(n=>$("v-"+n).hidden=n!==name);if(name!=="say")dStop();if(name!=="hear")hStop();if(name!=="dlg")stopAll();
- if(name==="quiz")startQuiz();if(name==="say")drawSay();if(name==="dlg")drawDlgList();if(name==="learn")pickCard();if(name==="list")drawList();if(name==="hear")hShow();
+ if(name==="quiz")drawQuizHome();else stopQuiz();if(name==="say")drawSay();if(name==="dlg")drawDlgList();if(name==="learn")pickCard();if(name==="list")drawList();if(name==="hear")hShow();
  try{history.replaceState(null,"","#"+name)}catch(e){}}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.v));
 function renderAll(){drawStats();drawList();if(!$("v-learn").hidden)pickCard()}
