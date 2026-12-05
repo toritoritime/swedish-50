@@ -215,9 +215,9 @@ async function drawDlgList(){
  <input class="srch" style="margin:0;flex:1 1 140px" id="azReg" list="azRegs" value="${esc(az?az.region:"westeurope")}" aria-label="Azure region"><datalist id="azRegs"><option value="westeurope"><option value="northeurope"><option value="uksouth"><option value="swedencentral"><option value="eastus"><option value="westus2"><option value="southeastasia"></datalist></div>
  <div class="row"><button class="btn sm pri" id="azSave">Save key</button><button class="btn sm" id="azTest" ${az?"":"disabled"}>Test the marking</button><select id="azDlg" aria-label="Dialogue to test">${DL.map(d=>`<option value="${d.id}">${esc(d.title)}</option>`).join("")}</select>${az?`<button class="btn sm" id="azDel">Remove key</button>`:""}</div>
  <div id="azOut" aria-live="polite"></div></details>
- `+`<p class="sub" style="margin-top:0">A short dialogue for every 25 words. Each one mostly uses its own 25 words plus words from earlier units; the unit’s new words are <mark class="nw">highlighted</mark>. Listen first, then say every line yourself.</p>
+ `+`<p class="sub" style="margin-top:0">A short story for every 25 words. Each one mostly uses its own 25 words plus words from earlier units; in each story, that unit’s new words are underlined. Listen first, then speak every line yourself.</p>
  <div class="dlist" style="margin-top:16px">${DL.map(d=>{const u=d.unit,ws=W.filter(w=>w.unit===u),k=ws.filter(w=>st(W.indexOf(w))).length,r=S.dlg[d.id];
-  return `<button class="dcard" data-d="${d.id}"><i>Unit ${u+1} · words ${u*25+1}–${u*25+25}</i><b>${esc(d.title)}</b><i>${esc(d.en)} · ${d.lines.length} lines</i><div class="meter"><i style="width:${k*4}%"></i></div><i>${k}/25 words started${r?` · best score ${r.best}%`:""}</i></button>`}).join("")}</div>
+  return `<button class="dcard" data-d="${d.id}"><i>Story ${DL.indexOf(d)+1} · words ${u*25+1}–${u*25+25}</i><b>${esc(d.title)}</b><i>${esc(d.en)} · ${d.lines.length} lines</i><div class="meter"><i style="width:${k*4}%"></i></div><i>${k}/25 words started${r?` · best score ${r.best}%`:""}</i></button>`}).join("")}</div>
  ${takes.length?`<h3 style="margin-top:26px">Your saved recordings</h3><div id="takes">${takes.sort((a,b)=>b.ts-a.ts).map(t=>{const d=DL.find(x=>x.id===t.dlg);return `<div class="sw" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="flex:1 1 200px">${esc(d?d.title:t.dlg)} · ${t.score}${t.score==="–"?"":"%"}<small class="hint" style="display:block;font-weight:400">${new Date(t.ts).toLocaleString()}</small></b><button class="say" data-play="${t.id}">▶ Play</button><button class="say" data-dl="${t.id}">Download</button><button class="say" data-del="${t.id}">Delete</button></div>`}).join("")}</div>`:""}`;
  $("dlgbox").querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>openDlg(b.dataset.d));
  $("azSave").onclick=()=>{const k=$("azKey").value.trim(),r=$("azReg").value.trim().toLowerCase().replace(/\s+/g,"");const cur=azGet();if(!k&&!cur){$("azOut").textContent="Paste your key first.";return}
@@ -237,23 +237,37 @@ async function azSelfTest(d){const out=$("azOut");$("azTest").disabled=true;
   catch(e){tr.cells[1].colSpan=3;tr.cells[1].textContent="Error: "+(e.message||e);tr.cells[2].remove();tr.cells[2].remove();$("azSum").textContent=/1006|401|403|auth|subscription|key/i.test(String(e))?"Azure refused the key or region. Check both in the Azure portal.":/language|locale|sv-SE/i.test(String(e))?"Azure says Swedish isn’t available for pronunciation assessment in this region.":"";$("azTest").disabled=false;return}}
  $("azSum").innerHTML=pass===n?`<b style="color:var(--good)">All ${n} lines passed.</b> Each recording scores high against its own line and low against another, so marking is lined up correctly.`:`<b>${pass} of ${n} lines passed.</b> Lines marked “check” scored lower than expected against their own words.`;$("azTest").disabled=false}
 let lrun=0;
+const WBY={};W.forEach(w=>WBY[w.w]=w);const GL=D.gloss||{};const DS={rate:1,en:true};
+function tipFor(t){const k=t.toLowerCase(),w=WBY[k];if(w)return `${t}: ${w.en} · word no. ${w.n}`;const g=GL[k];return g?`${t}: ${g}`:t}
+function wordsHtml(text,u){const set=unitWords(u);return esc(text).replace(tokRe,m=>`<span class="wd${set.has(m.toLowerCase())?" nw":""}" tabindex="0" data-tip="${esc(tipFor(m))}">${m}</span>`)}
+function storyHead(d,mode){const n=DL.indexOf(d)+1,u=d.unit;
+ return `<button class="link" id="back">← All stories</button>
+ <h2 style="margin-top:12px;font-size:28px">Story ${n}: ${esc(d.title)} <span class="hint" style="font-size:18px;font-weight:500"><i>${esc(d.en)}</i></span></h2>
+ <div class="hint" style="font-size:15px">${esc(d.scene)} Underlined: your new words ${u*25+1}–${u*25+25}. Hover over or tap any word for its meaning.</div>
+ <div class="pills"><button class="pill" data-t="listen" aria-pressed="${mode==="listen"}">1 · Listen</button><button class="pill" data-t="speak" aria-pressed="${mode==="speak"}">2 · Speak</button></div>`}
+function bindStoryHead(d){$("back").onclick=()=>{stopAll();drawDlgList()};
+ document.querySelectorAll(".pills .pill").forEach(p=>p.onclick=()=>{stopAll();p.dataset.t==="listen"?openDlg(d.id):startPractice(d)})}
 function openDlg(id){
- const d=DL.find(x=>x.id===id);stopAll();
- $("dlgbox").innerHTML=`<button class="say" id="back">← All dialogues</button>
- <p class="hint" style="margin:14px 0 0">Unit ${d.unit+1} · ${esc(d.scene)}</p><h2>${esc(d.title)} <span class="hint" style="font-size:18px;font-weight:500">${esc(d.en)}</span></h2>
- <p class="legend2"><mark class="nw">highlighted</mark> = the 25 words you just learnt in unit ${d.unit+1}</p>
- <div class="row"><button class="btn pri" id="listen">▶ Listen to the dialogue</button><button class="btn" id="practise">🎙 Practise: say every line</button><label class="chk"><input type="checkbox" id="showEn" checked> English</label></div>
- <div class="script" id="script">${d.lines.map((l,j)=>`<div class="dl" id="l${j}"><span class="who ${l.sp}">${l.sp}</span><div><div class="sv">${markNew(l.sv,d.unit)}</div><div class="tr">${esc(l.en)}</div></div><button class="say" data-l="${j}" aria-label="Play line">▶</button></div>`).join("")}</div>`;
- $("back").onclick=()=>{stopAll();drawDlgList()};
- $("showEn").onchange=e=>document.querySelectorAll("#script .tr").forEach(x=>x.hidden=!e.target.checked);
- $("script").querySelectorAll("[data-l]").forEach(b=>b.onclick=async()=>{lrun++;const j=+b.dataset.l;cueLine(j);await play(d.lines[j].a,d.lines[j].sv);cueLine(-1)});
- $("listen").onclick=async()=>{if($("listen").dataset.on){lrun++;stopAudio();$("listen").textContent="▶ Listen to the dialogue";delete $("listen").dataset.on;cueLine(-1);return}
-  const me=++lrun;$("listen").dataset.on=1;$("listen").textContent="■ Stop";
-  for(let j=0;j<d.lines.length;j++){if(me!==lrun)return;cueLine(j);await play(d.lines[j].a,d.lines[j].sv);await wait(350)}
-  if(me===lrun){cueLine(-1);$("listen").textContent="▶ Listen again";delete $("listen").dataset.on}};
- $("practise").onclick=()=>startPractice(d);
+ const d=DL.find(x=>x.id===id);stopAll();const first=d.lines[0].sp;
+ $("dlgbox").innerHTML=storyHead(d,"listen")+`<div class="ctrls"><button class="btn pri" id="all">▶ Play the story</button><span class="seg" id="srate"><button data-v="slow" aria-pressed="${DS.rate<1}">Slow</button><button data-v="normal" aria-pressed="${DS.rate===1}">Normal</button></span><button class="btn" id="enb">${DS.en?"Hide English":"Show English"}</button></div>
+ <div class="chat" id="script">${d.lines.map((l,j)=>{const side=l.sp===first?"a":"b";return `<div class="msg ${side}" data-n="${j}" id="l${j}" role="button" tabindex="0" aria-label="Play line ${j+1}"><span class="av ${l.sp==="Maja"?"a":"b"}">${esc(l.sp[0])}</span><div class="bub"><div class="sp">${esc(l.sp)}</div><div class="dl2">${wordsHtml(l.sv,d.unit)}</div><div class="en"${DS.en?"":" hidden"}>${esc(l.en)}</div></div></div>`}).join("")}</div>
+ <div class="gloss" id="gloss">Hover over or tap a word to see what it means.</div>`;
+ bindStoryHead(d);
+ const chat=$("script"),gl=$("gloss");
+ const showTip=el=>{gl.textContent=el.dataset.tip;document.querySelectorAll(".wd.on").forEach(x=>x.classList.remove("on"));el.classList.add("on")};
+ chat.addEventListener("mouseover",e=>{const w=e.target.closest(".wd");if(w)showTip(w)});
+ chat.addEventListener("focusin",e=>{const w=e.target.closest(".wd");if(w)showTip(w)});
+ const playLine=async j=>{lrun++;const me=lrun;cueLine(j);await play(d.lines[j].a,d.lines[j].sv,DS.rate);if(me===lrun)cueLine(-1)};
+ chat.addEventListener("click",e=>{const w=e.target.closest(".wd");if(w){showTip(w);return}const m=e.target.closest(".msg");if(m)playLine(+m.dataset.n)});
+ chat.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const w=e.target.closest(".wd");if(w){showTip(w);return}const m=e.target.closest(".msg");if(m)playLine(+m.dataset.n)});
+ document.querySelectorAll("#srate button").forEach(b=>b.onclick=()=>{DS.rate=b.dataset.v==="slow"?.75:1;document.querySelectorAll("#srate button").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+ $("enb").onclick=()=>{DS.en=!DS.en;document.querySelectorAll("#script .en").forEach(x=>x.hidden=!DS.en);$("enb").textContent=DS.en?"Hide English":"Show English"};
+ $("all").onclick=async()=>{if($("all").dataset.on){lrun++;stopAudio();$("all").textContent="▶ Play the story";delete $("all").dataset.on;cueLine(-1);return}
+  const me=++lrun;$("all").dataset.on=1;$("all").textContent="■ Stop";
+  for(let j=0;j<d.lines.length;j++){if(me!==lrun)return;cueLine(j);await play(d.lines[j].a,d.lines[j].sv,DS.rate);await wait(350)}
+  if(me===lrun){cueLine(-1);$("all").textContent="▶ Play the story again";delete $("all").dataset.on}};
 }
-function cueLine(j){document.querySelectorAll("#script .dl").forEach((x,k)=>x.classList.toggle("cur",k===j));if(j>=0)$("l"+j)?.scrollIntoView({block:"nearest",behavior:"smooth"})}
+function cueLine(j){document.querySelectorAll("#script .msg, #script .dl").forEach((x,k)=>x.classList.toggle("cur",k===j));if(j>=0)$("l"+j)?.scrollIntoView({block:"nearest",behavior:"smooth"})}
 function stopAll(){lrun++;stopAudio();stopRec()}
 
 async function startPractice(d){
@@ -262,21 +276,21 @@ async function startPractice(d){
  try{await getMic()}catch(e){practiceBlocked(d,location.hostname.endsWith("claude.ai")||location.hostname.includes("claudeusercontent")?"Claude pages can’t use the microphone.":"Microphone access was blocked. Allow it in your browser’s address bar, then try again.");return}
  P={d,j:0,takes:d.lines.map(()=>null)};drawPractice();
 }
-function practiceBlocked(d,why){$("dlgbox").insertAdjacentHTML("afterbegin",`<div class="notice"><b>${esc(why)}</b> ${window.PRACTICE_URL&&location.href.indexOf(window.PRACTICE_URL)!==0?`Open the practice site to record and get scored: <a href="${window.PRACTICE_URL}#dlg" target="_blank" rel="noopener">${window.PRACTICE_URL.replace("https://","")}</a>`:""}</div>`)}
+function practiceBlocked(d,why){$("dlgbox").innerHTML=storyHead(d,"speak");bindStoryHead(d);$("dlgbox").insertAdjacentHTML("beforeend",`<div class="notice"><b>${esc(why)}</b> ${window.PRACTICE_URL&&location.href.indexOf(window.PRACTICE_URL)!==0?`Open the practice site to record and get scored: <a href="${window.PRACTICE_URL}#dlg" target="_blank" rel="noopener">${window.PRACTICE_URL.replace("https://","")}</a>`:""}</div>`)}
 function drawPractice(){
  const d=P.d,j=P.j,l=d.lines[j],t=P.takes[j];
- $("dlgbox").innerHTML=`<button class="say" id="back">← ${esc(d.title)}</button>
+ $("dlgbox").innerHTML=storyHead(d,"speak")+`
  <div class="qinfo" style="margin-top:14px"><span>Line ${j+1} of ${d.lines.length} · ${l.sp}</span><span>${P.takes.filter(Boolean).length} recorded</span></div>
  <div class="qbar"><i style="width:${j/d.lines.length*100}%"></i></div>
  <div class="prac"><span class="who ${l.sp}" style="font-weight:800">${l.sp}</span>
-  <div class="sv" id="psv">${t?markScored(l.sv,t.marks,t.ws):markNew(l.sv,d.unit)}</div><div class="tr hint">${esc(l.en)}</div>
+  <div class="sv" id="psv">${t?markScored(l.sv,t.marks,t.ws):wordsHtml(l.sv,d.unit)}</div><div class="tr hint">${esc(l.en)}</div>
   ${t?(t.s==null?`<p class="heard"><b>Recorded, but not marked.</b> ${t.err?esc(t.err):"This browser can’t mark it: add an Azure key under Dialogues, or use Chrome, Edge or Safari online."}</p>`:`<div class="row" style="margin-top:8px;align-items:baseline"><span class="big-score" style="color:${grd(t.s)[1]}">${t.s}%</span><b style="color:${grd(t.s)[1]}">${grd(t.s)[0]}</b>${t.az?`<span class="hint">accuracy ${t.az.acc} · fluency ${t.az.flu} · completeness ${t.az.comp}</span>`:""}</div><p class="heard">${t.by==="azure"?"Marked by Azure pronunciation assessment against this line":"Marked by your browser’s speech recognition"} · heard: “${esc(t.heard)||"nothing"}”${t.az?" · hover a word for its score":""}</p>`):""}
   <div class="lvl" aria-hidden="true"><i id="lvl"></i></div>
   <div class="row"><button class="btn" id="model">▶ Listen</button><button class="btn rec" id="rec">● ${t?"Re-record":"Record"}</button><button class="btn" id="mine" ${t?"":"disabled"}>▶ My take</button></div>
   <div class="row"><button class="btn sm" id="prev" ${j?"":"disabled"}>← Previous</button><span style="flex:1"></span><button class="btn sm pri" id="nextl" ${t?"":"disabled"}>${j===d.lines.length-1?"Finish ✓":"Next line →"}</button></div>
   <p class="hint" id="pstat" aria-live="polite">${t?"Happy with it? Go on, or re-record.":"Listen, then press Record and say the line. Recording stops by itself when you pause."}</p></div>
  <p class="legend2" style="margin-top:12px"><span class="wd ok">said</span><span class="wd near">nearly</span><span class="wd miss">missed</span></p>`;
- $("back").onclick=()=>{stopAll();openDlg(d.id)};
+ bindStoryHead(d);
  $("model").onclick=()=>play(l.a,l.sv);
  $("mine").onclick=()=>{if(t)play(URL.createObjectURL(t.blob),"")};
  $("prev").onclick=()=>{stopAll();P.j--;drawPractice()};
