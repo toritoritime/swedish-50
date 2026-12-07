@@ -85,12 +85,28 @@ const openMod=()=>{if(!S.unlockM&&allMastered100()){S.unlockM=now();try{localSto
 const avail=i=>i<100||open2();const NW=()=>open2()?W.length:100;
 function status(i){const s=st(i);if(!s)return"new";if(s.i>=21)return"mst";if(s.i>=3)return"lnt";return"lrn"}
 function isDue(i){const s=st(i);return s&&s.d<=now()}
+/* Scheduler modelled on Anki (SM-2 as Anki runs it): learning steps 1 min → 10 min, graduate at 1 day (Easy: 4 days);
+   review cards grow by their own ease and the days they were overdue; a lapse costs 20% ease and sends the card to relearning,
+   after which it comes back at a fraction of its old interval, so the history is never thrown away. */
+const STEPS=[1,10],RSTEPS=[10],GRAD=1,EASYGRAD=4,LAPSE=.2,AHEAD=20*MIN;
 function next(s,q){ // q: 0 again, 1 hard, 2 good, 3 easy
- s=s?{...s}:{r:0,i:0,e:2.5,d:0,l:0,f:now()};
- if(q===0){s.l++;s.r=0;s.i=0;s.e=Math.max(1.3,s.e-.2);s.d=now()+MIN}
- else if(s.r===0||s.i<1){ if(q===1){s.i=Math.max(s.i,0);s.d=now()+10*MIN;s.e=Math.max(1.3,s.e-.15)} else {s.r++;s.i=q===3?4:1;if(q===3)s.e+=.15;s.d=now()+s.i*DAY} }
- else { s.r++;if(q===1){s.i=Math.max(1,s.i*1.2);s.e=Math.max(1.3,s.e-.15)} else if(q===2){s.i=s.i*s.e} else {s.i=s.i*s.e*1.3;s.e+=.15} s.i=Math.round(s.i*10)/10;s.d=now()+s.i*DAY }
- s.g=q;s.at=now();return s}
+ const n=now();s=s?{...s}:{r:0,i:0,e:2.5,d:0,l:0,f:n,q:"lrn",st:0};
+ if(!s.q){s.q=s.i>=1?"rev":"lrn";s.st=0} // cards saved by the old scheduler
+ const inMin=x=>n+x*MIN;s.n=(s.n||0)+1;
+ if(s.q==="lrn"||s.q==="rel"){const rel=s.q==="rel",steps=rel?RSTEPS:STEPS,st=Math.min(s.st||0,steps.length-1);
+  const gi=rel?Math.max(1,Math.round((s.pi||1)*LAPSE)):GRAD,grad=d=>{s.q="rev";s.st=0;s.i=d;s.d=n+d*DAY};
+  if(q===0){s.st=0;s.d=inMin(steps[0])}
+  else if(q===1){s.d=inMin(st===0&&steps.length>1?(steps[0]+steps[1])/2:steps[st]*(steps.length===1?1.5:1))}
+  else if(q===2){if(st+1<steps.length){s.st=st+1;s.d=inMin(steps[st+1])}else grad(gi)}
+  else grad(rel?gi+1:Math.max(EASYGRAD,gi+1))}
+ else{const I=Math.max(1,s.i),late=Math.max(0,(n-s.d)/DAY);
+  if(q===0){s.l=(s.l||0)+1;s.e=Math.max(1.3,s.e-.2);s.pi=I;s.q="rel";s.st=0;s.i=0;s.d=inMin(RSTEPS[0])}
+  else{const hard=Math.max(Math.round(I*1.2),I+1),good=Math.max(Math.round((I+late/2)*s.e),hard+1),easy=Math.max(Math.round((I+late)*s.e*1.3),good+1);
+   if(q===1){s.i=hard;s.e=Math.max(1.3,s.e-.15)}else if(q===2)s.i=good;else{s.i=easy;s.e+=.15}
+   s.r++;s.d=n+s.i*DAY}}
+ s.g=q;s.at=n;return s}
+const histTxt=s=>{if(!s)return"New card: 1 min · 6 min · 10 min · 4 days, as in Anki.";const p=[`reviewed ${s.n||s.r||0}×`];if(s.l)p.push(`forgotten ${s.l}×`);p.push(`ease ${Math.round((s.e||2.5)*100)}%`);
+ p.push(s.q==="rel"?`relearning (was ${s.pi} day${s.pi===1?"":"s"})`:s.q==="lrn"||!(s.i>=1)?"in learning steps":`interval ${s.i} day${s.i===1?"":"s"}`);return p.join(" · ")};
 const ivl=s=>{const ms=s.d-now();if(ms<=0)return"now";if(ms<36e5)return Math.max(1,Math.round(ms/MIN))+" min";if(ms<DAY)return Math.round(ms/36e5)+" h";const d=Math.round(ms/DAY);return d+(d===1?" day":" days")};
 function grade(i,q){S.words[W[i].w]=next(st(i),q);if(!wasSeen[i]){wasSeen[i]=1}save();drawStats();drawList();pickCard()}
 const wasSeen={};
@@ -119,7 +135,7 @@ function pickCard(){
  const fresh=W.map((_,i)=>i).filter(i=>avail(i)&&!st(i));
  const nl=newLeft();
  $("qcount").textContent=`${due.length} due · ${Math.min(nl,fresh.length)} new left today`;
- let i=due[0];if(i===undefined&&nl>0)i=fresh[0];
+ let i=due[0];if(i===undefined&&nl>0)i=fresh[0];if(i===undefined){const soon=W.map((_,k)=>k).filter(k=>{const x=st(k);return x&&x.q!=="rev"&&x.d-now()<=AHEAD}).sort((a,b)=>st(a).d-st(b).d)[0];if(soon!==undefined)i=soon}
  if(i===undefined){cur=-1;const soon=W.map((_,k)=>k).filter(k=>st(k)).sort((a,b)=>st(a).d-st(b).d)[0];
   $("learnbox").innerHTML=`<div class="empty"><b>Bra jobbat! All done for now.</b><p class="sub" style="margin:6px auto 0">${fresh.length?"You’ve met today’s new words. ":open2()?"You’ve met all 200 words. ":"You’ve met all 100 words. Words 101–200 open once all of them are learnt. "}${soon!==undefined?"Next review in "+ivl(st(soon))+" ("+esc(W[soon].w)+").":""}</p><div class="row" style="justify-content:center"><button class="btn sm pri" id="more">Learn 5 more new words</button><button class="btn sm" id="todlg">Practise a dialogue</button></div></div>`;
   $("more").onclick=()=>{S.daily.n-=5;save();pickCard()};$("todlg").onclick=()=>tab("dlg");if(!fresh.length)$("more").remove();return}
@@ -134,7 +150,7 @@ function showCard(i,preview){
  <div class="en">${esc(w.en)}</div><p class="note">${esc(w.note)}</p><div class="ex"><b>${esc(w.ex)}</b><i>${esc(w.exEn)}</i></div></div></button></div>
  ${preview?`<div class="row"><button class="btn pri" id="backq">← Back to today’s cards</button><span class="hint">Looking only: this doesn’t change the word’s schedule.</span></div>`:`<div class="g" id="grades">${["Again","Hard","Good","Easy"].map((l,q)=>`<button class="q${q}" data-q="${q}" disabled>${l}<small>${ivl(next(s,q))}</small></button>`).join("")}</div>`}
  <div class="row"><button class="say" id="hear">▶ Hear it</button><button class="say" id="hearc">▶ ${esc(w.ch)}</button>${w.clip?`<a class="say" data-clip="${i}" href="${ytl(w.clip.v,w.clip.s)}" target="_blank" rel="noopener">▶ Hear it spoken</a>`:""}<button class="btn sm" id="flipb">Flip</button></div>
- <p class="hint">Keys: space flips, 1–4 grade.</p>`;
+ <p class="hint">${preview?"":esc(histTxt(s))+" · "}Keys: space flips, 1–4 grade.</p>`;
  $("card").onclick=flip;$("flipb").onclick=flip;$("hear").onclick=()=>play(w.aw,w.w);$("hearc").onclick=()=>play(w.ac,w.ch);
  if(preview)$("backq").onclick=()=>{document.querySelectorAll("#list li.cur").forEach(x=>x.classList.remove("cur"));pickCard()};
  document.querySelectorAll("#grades button").forEach(b=>b.onclick=()=>{if(!st(i)){if(S.daily.d!==today())S.daily={d:today(),n:0};S.daily.n++}grade(i,+b.dataset.q)});
@@ -742,7 +758,8 @@ function pStatus(id){const s=pst(id);if(!s)return"new";if(s.i>=21)return"mst";if
 function pDue(id){const s=pst(id);return s&&s.d<=now()}
 function pNext(){phInit();if(S.phrDay.d!==today())S.phrDay={d:today(),n:0};
  const due=PH.filter(k=>pDue(k.id)).sort((a,b)=>pst(a.id).d-pst(b.id).d);if(due.length)return due[0];
- if(S.phrDay.n<S.phrPer){const n=PH.find(k=>!pst(k.id));if(n)return n}return null}
+ if(S.phrDay.n<S.phrPer){const n=PH.find(k=>!pst(k.id));if(n)return n}
+ const soon=PH.filter(k=>{const x=pst(k.id);return x&&x.q!=="rev"&&x.d-now()<=AHEAD}).sort((a,b)=>pst(a.id).d-pst(b.id).d)[0];return soon||null}
 const pPlain=t=>t.replace(/^\*/,"");
 const pSent=bl=>bl.map(pPlain).join(" ").replace(/\s+([?!.,])/g,"$1");
 const pNorm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
@@ -784,7 +801,7 @@ function pLearn(){phInit();const k=PX.preview?PX.cur:pNext();
  ${PX.shown&&!PX.preview?`<div class="g" id="pgrades">${["Again","Hard","Good","Easy"].map((l,q)=>`<button class="q${q}" data-pq="${q}">${l}<small>${ivl(next(s,q))}</small></button>`).join("")}</div>`
   :`<div class="row">${PX.shown?"":`<button class="btn pri" id="pshow">Show answer</button>`}${PX.preview?`<button class="btn" id="pback">← Back to today’s phrases</button>`:""}</div>`}
  <div class="row"><button class="say" id="phear">▶ Hear it</button><button class="btn sm" data-pmode="build">Build with it →</button><button class="btn sm" data-pmode="context">Hear it in context →</button></div>
- <p class="hint">Keys: space shows the answer, then 1 Again · 2 Hard · 3 Good · 4 Easy. Learnt at 3+ days, mastered at 21+.</p></div>`+pPer());
+ <p class="hint">${PX.preview?"":esc(histTxt(s))+" · "}Keys: space shows the answer, then 1 Again · 2 Hard · 3 Good · 4 Easy. Learnt at 3+ days, mastered at 21+.</p></div>`+pPer());
  pBind();$("phear").onclick=()=>pSay(k.ex[0][0]);
  const sh=$("pshow");if(sh)sh.onclick=()=>{PX.shown=true;pLearn()};const pb=$("pback");if(pb)pb.onclick=()=>{PX.preview=false;PX.shown=false;pLearn()};
  document.querySelectorAll("#pgrades [data-pq]").forEach(b=>b.onclick=()=>pGrade(+b.dataset.pq))}
