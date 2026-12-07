@@ -150,7 +150,7 @@ function showCard(i,preview){
  <div class="en">${esc(w.en)}</div><p class="note">${esc(w.note)}</p><div class="ex"><b>${esc(w.ex)}</b><i>${esc(w.exEn)}</i></div></div></button></div>
  ${preview?`<div class="row"><button class="btn pri" id="backq">← Back to today’s cards</button><span class="hint">Looking only: this doesn’t change the word’s schedule.</span></div>`:`<div class="g" id="grades">${["Again","Hard","Good","Easy"].map((l,q)=>`<button class="q${q}" data-q="${q}" disabled>${l}<small>${ivl(next(s,q))}</small></button>`).join("")}</div>`}
  <div class="row"><button class="say" id="hear">▶ Hear it</button><button class="say" id="hearc">▶ ${esc(w.ch)}</button>${w.clip?`<a class="say" data-clip="${i}" href="${ytl(w.clip.v,w.clip.s)}" target="_blank" rel="noopener">▶ Hear it spoken</a>`:""}<button class="btn sm" id="flipb">Flip</button></div>
- <p class="hint">${preview?"":esc(histTxt(s))+" · "}Keys: space flips, 1–4 grade.</p>`;
+ <p class="hint">Keys: space flips, 1–4 grade.</p>`;
  $("card").onclick=flip;$("flipb").onclick=flip;$("hear").onclick=()=>play(w.aw,w.w);$("hearc").onclick=()=>play(w.ac,w.ch);
  if(preview)$("backq").onclick=()=>{document.querySelectorAll("#list li.cur").forEach(x=>x.classList.remove("cur"));pickCard()};
  document.querySelectorAll("#grades button").forEach(b=>b.onclick=()=>{if(!st(i)){if(S.daily.d!==today())S.daily={d:today(),n:0};S.daily.n++}grade(i,+b.dataset.q)});
@@ -801,7 +801,7 @@ function pLearn(){phInit();const k=PX.preview?PX.cur:pNext();
  ${PX.shown&&!PX.preview?`<div class="g" id="pgrades">${["Again","Hard","Good","Easy"].map((l,q)=>`<button class="q${q}" data-pq="${q}">${l}<small>${ivl(next(s,q))}</small></button>`).join("")}</div>`
   :`<div class="row">${PX.shown?"":`<button class="btn pri" id="pshow">Show answer</button>`}${PX.preview?`<button class="btn" id="pback">← Back to today’s phrases</button>`:""}</div>`}
  <div class="row"><button class="say" id="phear">▶ Hear it</button><button class="btn sm" data-pmode="build">Build with it →</button><button class="btn sm" data-pmode="context">Hear it in context →</button></div>
- <p class="hint">${PX.preview?"":esc(histTxt(s))+" · "}Keys: space shows the answer, then 1 Again · 2 Hard · 3 Good · 4 Easy. Learnt at 3+ days, mastered at 21+.</p></div>`+pPer());
+ <p class="hint">Keys: space shows the answer, then 1 Again · 2 Hard · 3 Good · 4 Easy. Learnt at 3+ days, mastered at 21+.</p></div>`+pPer());
  pBind();$("phear").onclick=()=>pSay(k.ex[0][0]);
  const sh=$("pshow");if(sh)sh.onclick=()=>{PX.shown=true;pLearn()};const pb=$("pback");if(pb)pb.onclick=()=>{PX.preview=false;PX.shown=false;pLearn()};
  document.querySelectorAll("#pgrades [data-pq]").forEach(b=>b.onclick=()=>pGrade(+b.dataset.pq))}
