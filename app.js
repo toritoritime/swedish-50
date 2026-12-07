@@ -95,7 +95,7 @@ const ivl=s=>{const ms=s.d-now();if(ms<=0)return"now";if(ms<36e5)return Math.max
 function grade(i,q){S.words[W[i].w]=next(st(i),q);if(!wasSeen[i]){wasSeen[i]=1}save();drawStats();drawList();pickCard()}
 const wasSeen={};
 
-function drawStats(){
+function drawStats(){try{showPerDay()}catch(e){}
  const N=NW(),c={new:0,lrn:0,lnt:0,mst:0};for(let i=0;i<N;i++)c[status(i)]++;const due=W.filter((_,i)=>i<N&&isDue(i)).length;const studied=N-c.new,pc=x=>Math.round(x/N*100);
  if(S.daily.d!==today())S.daily={d:today(),n:0};const td=Math.min(100,Math.round(S.daily.n/S.perDay*100));
  const row=(lab,p,txt)=>`<div class="bar"><div class="b" role="img" aria-label="${lab} ${txt}"><i style="width:${p}%"></i></div><span>${lab}: ${txt}</span></div>`;
@@ -140,7 +140,12 @@ function showCard(i,preview){
  document.querySelectorAll("#grades button").forEach(b=>b.onclick=()=>{if(!st(i)){if(S.daily.d!==today())S.daily={d:today(),n:0};S.daily.n++}grade(i,+b.dataset.q)});
 }
 function flip(){flipped=!flipped;$("card").classList.toggle("flip",flipped);if(flipped)document.querySelectorAll("#grades button").forEach(b=>b.disabled=false)}
-$("perday").value=String(S.perDay);$("perday").onchange=e=>{S.perDay=+e.target.value;save();pickCard()};
+function showPerDay(){const std=[5,10,15,25].includes(S.perDay);const sel=$("perday"),inp=$("perdayIn");if(!sel)return;sel.value=std?String(S.perDay):"c";if(document.activeElement!==inp)inp.value=S.perDay}
+function setPerDay(n){n=Math.round(+n);if(!(n>=1))return false;S.perDay=Math.min(200,n);save();showPerDay();pickCard();try{drawStats()}catch(e){}return true}
+showPerDay();
+$("perday").onchange=e=>{if(e.target.value==="c"){$("perdayIn").focus();$("perdayIn").select();return}setPerDay(e.target.value)};
+$("perdayIn").onchange=e=>{if(!setPerDay(e.target.value))showPerDay()};
+$("perdayIn").onkeydown=e=>{e.stopPropagation();if(e.key==="Enter"){e.preventDefault();e.target.blur()}};
 document.addEventListener("keydown",e=>{if(cur===-2&&!$("v-learn").hidden&&e.key===" "&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();flip();return}if(!$("v-hear").hidden&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){if(e.key==="ArrowRight")hMove(1);if(e.key==="ArrowLeft")hMove(-1);if(e.key===" "){e.preventDefault();$("pPlay").click()}return}if($("v-learn").hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||cur<0)return;
  if(e.key===" "){e.preventDefault();flip()}if(flipped&&/^[1-4]$/.test(e.key)){const b=document.querySelector(`#grades [data-q="${+e.key-1}"]`);b&&b.click()}});
 

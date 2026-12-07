@@ -360,6 +360,7 @@ mark.chm{background:var(--claret);color:#fff;border-radius:3px;padding:0 3px}
 .pchk .good{margin:0;color:var(--good);font-weight:700}
 .fix{font:700 15px var(--serif);border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:3px 11px;cursor:pointer;margin:2px 2px}
 .fix:hover{border-color:var(--ink)}
+.pdbox{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}.pdbox select,.pdbox input{font:15px var(--serif);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}.pdbox input{width:76px}.pdc{display:inline-flex;gap:6px;align-items:center}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0]?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -397,7 +398,7 @@ mark.chm{background:var(--claret);color:#fff;border-radius:3px;padding:0 3px}
  <p class="unlock" id="unlock" aria-live="polite"></p>
  <div class="learn2">
   <div>
-   <div class="qinfo"><span id="qcount"></span><label>New words a day <select id="perday"><option>5</option><option selected>10</option><option>15</option><option>25</option></select></label></div>
+   <div class="qinfo"><span id="qcount"></span><span class="pdbox"><label for="perday">New words a day</label> <select id="perday"><option>5</option><option selected>10</option><option>15</option><option>25</option><option value="c">Custom</option></select> <label class="pdc">or type <input id="perdayIn" type="number" min="1" max="200" step="1" inputmode="numeric" aria-label="Your own number of new words a day"></label></span></div>
    <div id="learnbox"></div>
   </div>
   <div class="reg">
