@@ -29,6 +29,8 @@ function mergeS(a,b){if(!b||b.v!==1)return a;if(!a||!a.t&&!Object.keys(a.words||
  new Set([...Object.keys(a.words||{}),...Object.keys(b.words||{})]).forEach(k=>{const x=(a.words||{})[k],y=(b.words||{})[k];words[k]=when(x)>=when(y)?x:y});o.words=words;
  const da=a.daily||{d:"",n:0},db=b.daily||{d:"",n:0};o.daily=da.d===db.d?{d:da.d,n:Math.max(da.n||0,db.n||0)}:(da.d>db.d?da:db);
  const best=(x,y)=>{const r={...(x||{})};Object.entries(y||{}).forEach(([k,v])=>{const u=r[k];r[k]=!u?v:{...((u.t||0)>=(v.t||0)?u:v),best:Math.max(u.best||0,v.best||0),n:Math.max(u.n||0,v.n||0)}});return r};
+ const ph={};new Set([...Object.keys(a.phr||{}),...Object.keys(b.phr||{})]).forEach(k=>{const x=(a.phr||{})[k],y=(b.phr||{})[k];ph[k]=when(x)>=when(y)?x:y});o.phr=ph;
+ const pa=a.phrDay||{d:"",n:0},pb=b.phrDay||{d:"",n:0};o.phrDay=pa.d===pb.d?{d:pa.d,n:Math.max(pa.n||0,pb.n||0)}:(pa.d>pb.d?pa:pb);
  o.dlg=best(a.dlg,b.dlg);o.mod=best(a.mod,b.mod);
  const seen=new Set();o.quizHist=[...(a.quizHist||[]),...(b.quizHist||[])].filter(h=>{const k=h.t+":"+h.l;if(seen.has(k))return false;seen.add(k);return true}).sort((x,y)=>y.t-x.t).slice(0,30);
  o.quizBest={...(b.quizBest||{})};Object.entries(a.quizBest||{}).forEach(([k,v])=>o.quizBest[k]=Math.max(v,o.quizBest[k]??0));
@@ -103,7 +105,7 @@ function drawStats(){
  const l100=W.slice(0,100).filter((_,i)=>/lnt|mst/.test(status(i))).length,m100=W.slice(0,100).filter((_,i)=>status(i)==="mst").length;
  $("unlock").innerHTML=open2()?(openMod()?`<b>Everything is open.</b> Words 101–200 and the clip questions are unlocked.`:`<b>Words 101–200 are open.</b> Clip questions open when all of the first 100 are mastered (${m100}/100).`):`<b>Words 101–200</b> open when all of the first 100 are learnt: ${l100}/100 so far.`;
  const hc=(v,t,d,lock)=>`<button class="hcard${lock?" locked":""}" data-go="${v}"><b>${t}</b><span>${d}</span></button>`;
- $("homego").innerHTML=hc("learn","Learn",`${due} due now · ${Math.max(0,S.perDay-S.daily.n)} new words left today`)+hc("hear","Hear them spoken","Athina says each word in real sentences")+hc("dlg","Stories","Four short stories to listen to and speak")+hc("say","Say it","Shadow each word and phrase")+hc("quiz","Quiz",`Level ${myLevelSafe()} · multiple choice, typed and spoken`)+hc("mod","Clip questions",openMod()?"Watch Athina, answer in Swedish":`Opens when the first 100 are mastered (${m100}/100)`,!openMod());
+ $("homego").innerHTML=hc("learn","Learn",`${due} due now · ${Math.max(0,S.perDay-S.daily.n)} new words left today`)+hc("hear","Hear them spoken","Athina says each word in real sentences")+hc("dlg","Stories","Four short stories to listen to and speak")+hc("phr","Phrases",(()=>{try{phInit();const d=PH.filter(k=>pDue(k.id)).length,n=PH.filter(k=>!pst(k.id)).length;return `${PH.length} ready-made chunks · ${d} due · ${n} not started`}catch(e){return "Ready-made chunks"}})())+hc("say","Say it","Shadow each word and phrase")+hc("quiz","Quiz",`Level ${myLevelSafe()} · multiple choice, typed and spoken`)+hc("mod","Clip questions",openMod()?"Watch Athina, answer in Swedish":`Opens when the first 100 are mastered (${m100}/100)`,!openMod());
  document.querySelectorAll("#homego [data-go]").forEach(b=>b.onclick=()=>{tab(b.dataset.go);window.scrollTo({top:0,behavior:"smooth"})});
  try{unitOpts()}catch(e){}
 }
@@ -154,8 +156,9 @@ let yt=null,ytReady=false,ytOk=false,lastClip=-1,clipDone=null;
 let ytFail=false;setTimeout(()=>{if(!ytOk){ytFail=true;if(!$("v-hear").hidden)hShow()}},5000);
 window.onYouTubeIframeAPIReady=()=>{ytOk=true;if(!$("v-hear").hidden)hShow()};
 try{const sc=document.createElement("script");sc.src="https://www.youtube.com/iframe_api";document.head.appendChild(sc)}catch(e){}
-function playClip(i,rate){
- const c=W[i].clip;if(!c)return Promise.resolve(false);lastClip=i;
+function playClip(i,rate){const c=W[i].clip;if(!c)return Promise.resolve(false);lastClip=i;return playSeg(c,rate)}
+let lastSeg=null;
+function playSeg(c,rate){lastSeg=c;
  if(!ytOk||!window.YT||!YT.Player)return Promise.resolve(false);
  stopAudio();$("dock").hidden=false;$("dtitle").textContent="Athina: “"+c.t+"”";$("dyt").href=ytl(c.v,c.s);
  return new Promise(res=>{clipDone=res;let poll=0;const end=c.e+.2;
@@ -167,7 +170,7 @@ function playClip(i,rate){
 }
 document.addEventListener("click",e=>{const a=e.target.closest("[data-clip]");if(!a)return;if(!(ytOk&&window.YT&&YT.Player))return;e.preventDefault();dStop();stopAudio();openHear(+a.dataset.clip)});
 $("dclose").onclick=()=>{try{yt.stopVideo()}catch(e){}$("dock").hidden=true};
-$("dagain").onclick=()=>{if(lastClip>=0)playClip(lastClip,1)};$("dslow").onclick=()=>{if(lastClip>=0)playClip(lastClip,.75)};
+$("dagain").onclick=()=>{if(lastSeg)playSeg(lastSeg,1)};$("dslow").onclick=()=>{if(lastSeg)playSeg(lastSeg,.75)};
 
 /* ---------- hear them spoken ---------- */
 const HS={i:0,rate:1,loop:false,shadow:false,sub:true,tr:true,spk:"all",unit:-1,run:0};
@@ -629,10 +632,149 @@ function setTheme(t){const r=document.documentElement;if(t)r.dataset.theme=t;els
 $("themeBtn").onclick=()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;setTheme(dark?"light":"dark")};
 setTheme(document.documentElement.dataset.theme||null);
 
+/* ---------- phrases: ready-made chunks (learn · build · in context) ---------- */
+const PH=(window.PHRASES&&window.PHRASES.list)||[],PHA=(window.PHRASES&&window.PHRASES.audio)||{};
+const PX={mode:"learn",cur:null,shown:false,preview:false,filter:"all",bi:0,placed:[],tray:[],checked:null,mine:"",take:null,stop:null};
+function phInit(){S.phr=S.phr||{};S.phrDay=S.phrDay||{d:"",n:0};S.phrPer=S.phrPer||3}
+const pst=id=>(S.phr||{})[id];
+function pStatus(id){const s=pst(id);if(!s)return"new";if(s.i>=21)return"mst";if(s.i>=3)return"lnt";return"lrn"}
+function pDue(id){const s=pst(id);return s&&s.d<=now()}
+function pNext(){phInit();if(S.phrDay.d!==today())S.phrDay={d:today(),n:0};
+ const due=PH.filter(k=>pDue(k.id)).sort((a,b)=>pst(a.id).d-pst(b.id).d);if(due.length)return due[0];
+ if(S.phrDay.n<S.phrPer){const n=PH.find(k=>!pst(k.id));if(n)return n}return null}
+const pPlain=t=>t.replace(/^\*/,"");
+const pSent=bl=>bl.map(pPlain).join(" ").replace(/\s+([?!.,])/g,"$1");
+const pNorm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+const pShuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const pSay=t=>play(PHA[t]||null,t);
+const pBtn=t=>`<button class="say sm" data-psay="${esc(t)}" aria-label="Hear it">▶</button>`;
+const pBlk=(t,cls="",attr="")=>{const ch=t.startsWith("*");return `<span class="blk ${ch?"ch":""} ${cls}" ${attr}>${esc(ch?t.slice(1):t)}</span>`};
+function pMark(t,m){const h=esc(t),e=esc(m);const i=h.toLowerCase().indexOf(e.toLowerCase());return i<0?h:h.slice(0,i)+"<mark class=\"chm\">"+h.slice(i,i+e.length)+"</mark>"+h.slice(i+e.length)}
+const pClip=x=>({v:x.v,s:x.s,e:x.e,t:x.t});
+const PLAB={new:"Not started",lrn:"Learning",lnt:"Learnt",mst:"Mastered"};
+
+function pHead(){phInit();const c={new:0,lrn:0,lnt:0,mst:0};PH.forEach(k=>c[pStatus(k.id)]++);const due=PH.filter(k=>pDue(k.id)).length;
+ if(S.phrDay.d!==today())S.phrDay={d:today(),n:0};const fresh=Math.max(0,Math.min(S.phrPer-S.phrDay.n,c.new));
+ return `<h2 class="phh">Phrases</h2>
+ <p class="phintro">Fluent speakers don’t build every sentence word by word: they snap together ready-made chunks, like Lego blocks, and the brain reads a familiar block faster than the same words in a new order. Learn each chunk, build sentences with it, click your own words into its slot, then hear Athina use it.</p>
+ <div class="gstats">${["new","lrn","lnt","mst"].map(k=>`<div class="gstat"><b>${c[k]}</b><span><i class="dot" style="background:${ST[k][1]}"></i>${PLAB[k]}</span></div>`).join("")}<div class="gstat"><b>${due+fresh}</b><span>To study now</span></div></div>
+ <div class="gbar" aria-hidden="true">${["mst","lnt","lrn","new"].map(k=>`<i style="width:${c[k]/PH.length*100}%;background:${ST[k][1]}"></i>`).join("")}</div>
+ <div class="seg phmodes" role="group" aria-label="Phrases mode">${[["learn","Learn"],["build","Build"],["context","In context"]].map(([k,t])=>`<button data-pmode="${k}" aria-pressed="${PX.mode===k}">${t}</button>`).join("")}</div>`}
+function pReg(){const items=PH.map((k,i)=>[k,i]).filter(([k])=>PX.filter==="all"||(PX.filter==="due"?pDue(k.id):pStatus(k.id)===PX.filter));
+ return `<div class="reg phreg"><h2>The register</h2>
+ <div class="hint">${PX.mode==="learn"?"Tap a phrase to look at its card without changing its schedule.":PX.mode==="build"?"Tap a phrase to build sentences with it.":"Tap a phrase to hear it in Athina’s vlogs."} ● marks the ones she actually says.</div>
+ <div class="filters"><span class="seg">${[["all","All"],["new","Not started"],["lrn","Learning"],["lnt","Learnt"],["mst","Mastered"],["due","Due"]].map(([f,t])=>`<button data-pf="${f}" aria-pressed="${PX.filter===f}">${t}</button>`).join("")}</span></div>
+ <ol>${items.map(([k,i])=>{const s=pStatus(k.id),said=k.ctx.some(x=>x.kind==="exact");return `<li class="${PX.cur&&PX.cur.id===k.id?"cur":""}"><button data-pk="${k.id}" title="${esc(k.means)}"><small>${i+1}</small><span>${esc(k.chunk)}${said?' <em class="said" title="Athina says it">●</em>':""}</span><i class="dot" style="background:${ST[s][1]}" aria-label="${PLAB[s]}"></i></button></li>`}).join("")||`<li class="hint">No phrases here yet.</li>`}</ol>
+ <p class="hint">Phrases 1–28 come from your list (a few examples and literal glosses corrected); 29–33 are chunks Athina uses constantly. Clips use her own Swedish caption timings.</p></div>`}
+const pLayout=card=>pHead()+`<div class="learn2 phl"><div>${card}</div>${pReg()}</div>`;
+
+function pExample(k){const x=k.ctx.find(c=>c.kind==="exact");
+ if(x)return `<div class="ex"><b>${pMark(x.t,x.m)}</b><i>${esc(x.en)}</i><span class="hint">Said by Athina · <button class="link" data-pclip="${k.id}:${k.ctx.indexOf(x)}">▶ play her clip</button></span></div>`;
+ const [sv,en]=k.ex[0];return `<div class="ex"><b>${pBtn(sv)} ${esc(sv)}</b><i>${esc(en)}</i><span class="hint">${k.ctx.length?"Everyday example · a close relative is under In context":"Everyday example · Athina doesn’t say this one in her vlogs"}</span></div>`}
+function pLearn(){phInit();const k=PX.preview?PX.cur:pNext();
+ if(!k){const nx=PH.map(x=>pst(x.id)).filter(Boolean).sort((a,b)=>a.d-b.d)[0],left=PH.filter(x=>!pst(x.id)).length;
+  $("phrbox").innerHTML=pLayout(`<div class="pcard"><h3>Bra jobbat!</h3><p class="hint">No phrases are due right now.${nx?` Next review in ${ivl(nx)}.`:""}</p><div class="row">${left?`<button class="btn pri" id="pmore">Learn 2 more new phrases</button>`:""}<button class="btn" data-pmode="build">Practise with Build</button></div></div>`+pPer());
+  pBind();const m=$("pmore");if(m)m.onclick=()=>{S.phrDay.n=Math.max(0,S.phrDay.n-2);save();pLearn()};return}
+ PX.cur=k;const s=pst(k.id),stt=pStatus(k.id),due=PH.filter(x=>pDue(x.id)).length,nl=Math.max(0,Math.min(S.phrPer-S.phrDay.n,PH.filter(x=>!pst(x.id)).length));
+ $("phrbox").innerHTML=pLayout(`<div class="pcard">
+ <div class="top"><span>No. ${PH.indexOf(k)+1} of ${PH.length}${s?"":" · <b style=\"color:var(--blue)\">new phrase</b>"}</span><span><i class="dot" style="background:${ST[stt][1]};display:inline-block"></i> ${PLAB[stt]}${PX.preview?" · looking only":` · ${due} due · ${nl} new left today`}</span></div>
+ <div class="pbig" lang="sv">${pBlk("*"+k.chunk)}</div>
+ ${PX.shown?`<div class="pmeans">${esc(k.means)}</div><p class="note">Literally “${esc(k.lit)}”. ${esc(k.note)}</p>${pExample(k)}`:`<p class="hint">What does it mean, and how would you use it? Say it aloud, then show the answer.</p>`}
+ ${PX.shown&&!PX.preview?`<div class="g" id="pgrades">${["Again","Hard","Good","Easy"].map((l,q)=>`<button class="q${q}" data-pq="${q}">${l}<small>${ivl(next(s,q))}</small></button>`).join("")}</div>`
+  :`<div class="row">${PX.shown?"":`<button class="btn pri" id="pshow">Show answer</button>`}${PX.preview?`<button class="btn" id="pback">← Back to today’s phrases</button>`:""}</div>`}
+ <div class="row"><button class="say" id="phear">▶ Hear it</button><button class="btn sm" data-pmode="build">Build with it →</button><button class="btn sm" data-pmode="context">Hear it in context →</button></div>
+ <p class="hint">Keys: space shows the answer, then 1 Again · 2 Hard · 3 Good · 4 Easy. Learnt at 3+ days, mastered at 21+.</p></div>`+pPer());
+ pBind();$("phear").onclick=()=>pSay(k.ex[0][0]);
+ const sh=$("pshow");if(sh)sh.onclick=()=>{PX.shown=true;pLearn()};const pb=$("pback");if(pb)pb.onclick=()=>{PX.preview=false;PX.shown=false;pLearn()};
+ document.querySelectorAll("#pgrades [data-pq]").forEach(b=>b.onclick=()=>pGrade(+b.dataset.pq))}
+const pPer=()=>`<div class="qinfo" style="margin-top:12px"><span class="hint">New phrases a day</span><select id="pper">${[2,3,5,8].map(n=>`<option ${S.phrPer===n?"selected":""}>${n}</option>`).join("")}</select></div>`;
+function pGrade(q){const k=PX.cur;if(!k||!PX.shown||PX.preview)return;if(!pst(k.id))S.phrDay.n++;const s=next(pst(k.id),q);s.at=now();S.phr[k.id]=s;save();PX.shown=false;pLearn();try{drawStats()}catch(e){}}
+document.addEventListener("keydown",e=>{if($("v-phr").hidden||PX.mode!=="learn"||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+ if(e.key===" "){e.preventDefault();if(!PX.shown){PX.shown=true;pLearn()}}else if(PX.shown&&!PX.preview&&/^[1-4]$/.test(e.key))pGrade(+e.key-1)});
+
+function pBuild(){const k=PX.cur||PH[0];PX.cur=k;if(PX.bi>2)return pYours();const it=k.build[PX.bi];
+ if(!PX.tray.length)PX.tray=pShuf(it.blocks.concat(it.extra)).map((t,i)=>({t,i}));const C=PX.checked;
+ $("phrbox").innerHTML=pLayout(`<div class="pcard">
+ <div class="top"><span>${esc(k.chunk)}</span><span>Step ${PX.bi+1} of 4</span></div>
+ <div class="ptask">Build: <b>${esc(it.en)}</b></div>
+ <div class="pline" id="pline">${PX.placed.map((p,j)=>pBlk(p.t,C?(C.ok||!C.bad.includes(j)?"good":"bad"):"",`data-pback="${j}" role="button" tabindex="0"`)).join("")}</div>
+ <div class="ptray">${PX.tray.map(p=>pBlk(p.t,PX.placed.includes(p)?"used":"",`data-ppick="${p.i}" role="button" tabindex="0"`)).join("")}</div>
+ ${C?(C.ok?`<div class="pfb ok"><b>Rätt!</b><div lang="sv">${pBtn(C.ans)} ${esc(C.ans)}</div></div>`
+  :`<div class="pfb no"><b>Not quite.</b><div>The right order: <span lang="sv">${pBtn(C.ans)} <b>${esc(C.ans)}</b></span></div><div>${esc(k.note)}</div></div>`):""}
+ <div class="row">${C?(C.ok?`<button class="btn pri" id="pnx">Next →</button>`:`<button class="btn" id="pag">Try again</button><button class="btn pri" id="pnx">Next →</button>`)
+  :`<button class="btn pri" id="pck" ${PX.placed.length?"":"disabled"}>Check</button><button class="btn" id="pcl">Clear</button>`}</div>
+ <p class="hint">Tap blocks to put them in order; tap a placed block to take it back. The brown blocks are chunks, and some of them are traps.</p></div>`);
+ pBind()}
+function pCheck(){const k=PX.cur,it=k.build[PX.bi],ans=pSent(it.blocks),got=pSent(PX.placed.map(p=>p.t));const ok=pNorm(got)===pNorm(ans);
+ const bad=[];PX.placed.forEach((p,j)=>{if(pPlain(p.t)!==pPlain(it.blocks[j]||""))bad.push(j)});PX.checked={ok,ans,bad};if(ok)pSay(ans);pBuild()}
+
+const PKIND={k05:"inf",k06:"inf",k07:"inf",k09:"inf",k15:"inf",k16:"inf",k18:"inf",k25:"inf",k31:"inf",k32:"inf",k10:"sub",k14:"sub",k20:"sub",k22:"sub",k24:"sub",k27:"sub",k28:"sub",k29:"sub",k33:"sub"};
+const PRON=new Set(["jag","du","han","hon","vi","ni","de","dom","det","den","man","mamma","pappa"]);
+function pAdvice(k,txt){const w=txt.trim().toLowerCase().split(/\s+/).filter(Boolean),kind=PKIND[k.id];if(!w.length)return"";
+ if(w[0]==="att"&&/att \{…\}/.test(k.slot.frame))return"The chunk already ends in att, so leave it out of your words.";
+ if(kind==="inf"){if(w[0]==="att")return"No att here: straight into the basic verb (laga, not att laga).";
+  if(w[0].length>3&&/(ar|er|ör)$/.test(w[0])&&!["efter","under","över","eller","sover"].includes(w[0])&&!/(are|ere)$/.test(w[0]))return`“${w[0]}” looks like the present tense. Use the basic form, which usually ends in -a: ${w[0].replace(/ar$/,"a").replace(/er$/,"a").replace(/ör$/,"öra")}?`}
+ if(kind==="sub"&&w.length>1&&PRON.has(w[1])&&!PRON.has(w[0])&&!["inte","bara"].includes(w[0]))return`After om/att the subject comes first: “${w[1]} ${w[0]}”, not “${w[0]} ${w[1]}”.`;
+ return""}
+function pYours(){const k=PX.cur,fr=k.slot.frame,[a,b]=fr.split("{…}"),mine=PX.mine.trim(),sent=mine?(a+mine+b).replace(/\s+([?!.,])/g,"$1"):"",adv=pAdvice(k,PX.mine);
+ $("phrbox").innerHTML=pLayout(`<div class="pcard">
+ <div class="top"><span>${esc(k.chunk)}</span><span>Step 4 of 4 · your own words</span></div>
+ <div class="ptask">Click your own words into the slot</div>
+ <p class="note">${esc(k.slot.hint)}</p>
+ <div class="pslot" lang="sv">${a.trim()?pBlk("*"+a.trim()):""}<input class="slot" id="pmine" value="${esc(PX.mine)}" placeholder="your words" autocomplete="off" autocapitalize="none" spellcheck="false" lang="sv" aria-label="Your words">${/[\p{L}]/u.test(b)?pBlk("*"+b.trim()):`<span class="pend">${esc(b.trim())}</span>`}</div>
+ <div class="hint">Ideas: ${k.slot.ideas.map(x=>`<button class="link" data-pidea="${esc(x)}">${esc(x)}</button>`).join(" · ")}</div>
+ <p class="padv" id="padv" aria-live="polite">${adv?"💡 "+esc(adv):""}</p>
+ <div id="psent">${sent?`<div class="pbig" lang="sv">${esc(sent)}</div>
+  <div class="row"><button class="say" id="pme">▶ Hear it</button><button class="btn rec" id="prec">● Say it</button><div class="lvl"><i id="plvl"></i></div></div><div id="pscore">${PX.take||""}</div>`:""}</div>
+ <p class="note">Reminder: ${esc(k.note)}</p>
+ <div class="row"><button class="btn sm" id="predo">↺ Build again</button><button class="btn sm" data-pmode="context">Hear it in context →</button><button class="btn sm" id="pnk">Next phrase →</button></div></div>`);
+ pBind();const m=$("pmine");m.oninput=()=>{PX.mine=m.value;PX.take=null;const p=m.selectionStart;pYours();const n=$("pmine");n.focus();n.setSelectionRange(p,p)};
+ if(!sent)return;$("pme").onclick=()=>pSay(sent);
+ const rb=$("prec");rb.onclick=async()=>{if(rb.dataset.on){PX.stop&&PX.stop();return}stopAudio();rb.dataset.on=1;rb.textContent="■ Stop";$("pscore").innerHTML=`<p class="hint">Listening… say your sentence.</p>`;
+  let r;try{r=await captureSpeech(sent,"plvl",fn=>PX.stop=fn)}catch(e){r={err:"The microphone isn’t available ("+(e.message||e.name||e)+")."}}
+  if(r.err&&r.s==null)PX.take=`<p style="color:var(--bad)">${esc(r.err)}</p>`;
+  else{const sc=scoreLine(sent,[r.heard||""]),g=grd(r.s);const url=r.blob?URL.createObjectURL(r.blob):"";
+   PX.take=`<div class="pbig" lang="sv">${markScored(sent,sc.marks)}</div><p><b style="color:${g[1]}">${g[0]}</b> · ${r.s}% · heard “${esc(r.heard||"nothing")}”</p>${url?`<audio controls src="${url}"></audio>`:""}`}
+  pYours()}}
+
+function pContext(){const k=PX.cur||PH[0];PX.cur=k;const yt=ytOk&&window.YT&&YT.Player;
+ $("phrbox").innerHTML=pLayout(`<div class="pcard">
+ <div class="pbig" lang="sv">${pBlk("*"+k.chunk)}</div><div class="pmeans">${esc(k.means)}</div>
+ ${k.ctx.length?k.ctx.map((x,j)=>`<div class="pctx">
+  <div class="hint">${x.kind==="exact"?`<b style="color:var(--ink)">Athina says it</b>`:"A close relative in her vlog"} · ${esc(VID[x.v][1])} · ${mmss2(x.s)}</div>
+  <div class="psub" lang="sv"><div>${pMark(x.t,x.m)}</div><div class="en">${esc(x.en)}</div></div>
+  ${x.note?`<p class="note">${esc(x.note)}</p>`:""}
+  <div class="row" style="margin-top:6px">${yt?`<button class="btn sm pri" data-pclip="${k.id}:${j}">▶ Play the clip</button><button class="btn sm" data-pclip="${k.id}:${j}:slow">Slower</button>`:""}<a class="btn sm" href="${ytl(x.v,x.s)}" target="_blank" rel="noopener">Open on YouTube</a></div></div>`).join("")
+ :`<p>Athina doesn’t use this chunk in her two Swedish vlogs, so here it is in everyday sentences:</p>`}
+ <div class="pexs">${k.ex.map(([sv,en])=>`<div class="pex">${pBtn(sv)}<span lang="sv"><b>${esc(sv)}</b></span><span class="hint">${esc(en)}</span></div>`).join("")}</div>
+ <div class="row"><button class="btn pri" data-pmode="build">Build with it →</button></div></div>`);pBind()}
+
+function pRender(){if(PX.mode==="learn")pLearn();else if(PX.mode==="build")pBuild();else pContext()}
+function pReset(){PX.bi=0;PX.placed=[];PX.tray=[];PX.checked=null;PX.mine="";PX.take=null;if(PX.stop){try{PX.stop()}catch(e){}PX.stop=null}}
+function pBind(){const A=s=>document.querySelectorAll("#phrbox "+s);
+ A("[data-pmode]").forEach(b=>b.onclick=()=>{PX.mode=b.dataset.pmode;PX.shown=false;PX.preview=false;pReset();pRender()});
+ A("[data-pk]").forEach(b=>b.onclick=()=>{PX.cur=PH.find(k=>k.id===b.dataset.pk);PX.shown=false;pReset();PX.preview=PX.mode==="learn";pRender();if(innerWidth<900)$("phrbox").scrollIntoView({block:"start",behavior:"smooth"})});
+ A("[data-pf]").forEach(b=>b.onclick=()=>{PX.filter=b.dataset.pf;pRender()});
+ A("[data-psay]").forEach(b=>b.onclick=()=>pSay(b.dataset.psay));
+ A("[data-pclip]").forEach(b=>b.onclick=()=>{const [id,j,sl]=b.dataset.pclip.split(":");const x=PH.find(k=>k.id===id).ctx[+j];
+  if(!(ytOk&&window.YT&&YT.Player)){window.open(ytl(x.v,x.s),"_blank","noopener");return}playSeg(pClip(x),sl?.75:1)});
+ const pp=$("pper");if(pp)pp.onchange=()=>{S.phrPer=+pp.value;save();pLearn()};
+ A("[data-ppick]").forEach(b=>b.onclick=()=>{if(PX.checked)return;const p=PX.tray.find(x=>x.i==b.dataset.ppick);if(p&&!PX.placed.includes(p)){PX.placed.push(p);pBuild()}});
+ A("[data-pback]").forEach(b=>b.onclick=()=>{if(PX.checked)return;PX.placed.splice(+b.dataset.pback,1);pBuild()});
+ A("[role=button].blk").forEach(b=>b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();b.click()}});
+ const ck=$("pck");if(ck)ck.onclick=pCheck;const cl=$("pcl");if(cl)cl.onclick=()=>{PX.placed=[];pBuild()};
+ const ag=$("pag");if(ag)ag.onclick=()=>{PX.placed=[];PX.checked=null;pBuild()};
+ const nx=$("pnx");if(nx)nx.onclick=()=>{PX.bi++;PX.placed=[];PX.tray=[];PX.checked=null;pBuild()};
+ A("[data-pidea]").forEach(b=>b.onclick=()=>{PX.mine=b.dataset.pidea;PX.take=null;pYours()});
+ const rd=$("predo");if(rd)rd.onclick=()=>{pReset();pBuild()};
+ const nk=$("pnk");if(nk)nk.onclick=()=>{PX.cur=PH[(PH.indexOf(PX.cur)+1)%PH.length];pReset();pBuild()}}
+function drawPhr(){phInit();pRender()}
+function pLeave(){if(PX.stop){try{PX.stop()}catch(e){}PX.stop=null}}
+
 /* ---------- tabs ---------- */
-const VIEWS=["home","learn","hear","dlg","say","quiz","mod"];
+const VIEWS=["home","learn","hear","dlg","phr","say","quiz","mod"];
 function tab(name){document.querySelectorAll(".tabs button[role=tab]").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===name));
- VIEWS.forEach(n=>$("v-"+n).hidden=n!==name);if(name!=="say")dStop();if(name!=="hear")hStop();if(name!=="dlg")stopAll();if(name!=="mod")mStop();
+ VIEWS.forEach(n=>$("v-"+n).hidden=n!==name);if(name!=="say")dStop();if(name!=="hear")hStop();if(name!=="dlg")stopAll();if(name!=="mod")mStop();if(name!=="phr")pLeave();if(name==="phr")drawPhr();
  if(name==="quiz")drawQuizHome();else stopQuiz();if(name==="say")drawSay();if(name==="dlg")drawDlgList();if(name==="learn"){pickCard();drawList()}if(name==="hear")hShow();if(name==="home")drawStats();if(name==="mod")drawMod();
  try{history.replaceState(null,"","#"+name)}catch(e){}}
 document.querySelectorAll(".tabs button[role=tab]").forEach(b=>b.onclick=()=>tab(b.dataset.v));
