@@ -362,6 +362,7 @@ mark.chm{background:var(--claret);color:#fff;border-radius:3px;padding:0 3px}
 .fix{font:700 15px var(--serif);border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:3px 11px;cursor:pointer;margin:2px 2px}
 .fix:hover{border-color:var(--ink)}
 .pdbox{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}.pdbox select,.pdbox input{font:15px var(--serif);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}.pdbox input{width:76px}.pdc{display:inline-flex;gap:6px;align-items:center}
+.taphint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font:15px var(--serif);box-shadow:0 4px 18px rgba(0,0,0,.25)}.taphint[hidden]{display:none}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0]?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>

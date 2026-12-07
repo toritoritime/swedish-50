@@ -167,9 +167,30 @@ document.addEventListener("keydown",e=>{if(cur===-2&&!$("v-learn").hidden&&e.key
 
 /* ---------- audio ---------- */
 let curA=null;
-function stopAudio(){if(curA){curA.pause();curA=null}try{speechSynthesis.cancel()}catch(e){}}
+function stopAudio(){playSeq++;if(curA){curA.onended=curA.onerror=null;curA.pause();curA=null}try{speechSynthesis.cancel()}catch(e){}}
 function tts(text,rate){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(text);u.lang="sv-SE";u.rate=rate||.9;const v=speechSynthesis.getVoices().find(v=>/^sv/i.test(v.lang));if(v)u.voice=v;u.onend=u.onerror=res;speechSynthesis.speak(u)}catch(e){res()}})}
-function play(src,text,rate){stopAudio();if(!src)return tts(text,rate);return new Promise(res=>{const a=new Audio(src);curA=a;a.preservesPitch=true;a.playbackRate=rate||1;a.onended=()=>res();a.onerror=()=>tts(text,rate).then(res);a.play().catch(()=>res())})}
+/* audio cache: a story's lines (or a phrase's sentences) are fetched together up front, so playback never waits on the network */
+const ACACHE=new Map();
+function preload(srcs){srcs.filter(x=>x&&!/^(blob|data):/.test(x)&&!ACACHE.has(x)).forEach(src=>{
+ ACACHE.set(src,fetch(src).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{const u=URL.createObjectURL(b);ACACHE.set(src,u);return u}).catch(()=>{ACACHE.delete(src);return src}))})}
+function play(src,text,rate){stopAudio();if(!src)return tts(text,rate);const c=ACACHE.get(src);
+ if(c&&typeof c!=="string"){const me=++playSeq;return c.then(u=>me===playSeq?play2(u,text,rate):undefined)}return play2(typeof c==="string"?c:src,text,rate)}
+let playSeq=0;
+/* one shared <audio> element: Safari and the Claude app only let sound start from a tap, but an element that a tap has
+   already started may keep playing new sources afterwards. Without this, a story played its first line and skipped the rest. */
+const AEL=new Audio();AEL.preload="auto";let aelUnlocked=false;
+const SILENT=(()=>{const n=800,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);
+ return URL.createObjectURL(new Blob([b],{type:"audio/wav"}))})();
+function unlockAudio(){if(aelUnlocked)return;aelUnlocked=true;try{AEL.src=SILENT;const p=AEL.play();if(p)p.then(()=>{if(!curA)AEL.pause()}).catch(e=>{if(e&&e.name==="NotAllowedError")aelUnlocked=false})}catch(e){aelUnlocked=false}}
+["pointerdown","keydown","touchend"].forEach(ev=>document.addEventListener(ev,unlockAudio,{capture:true}));
+function play2(src,text,rate){stopAudio();return new Promise(res=>{const a=AEL;curA=a;let done=false;const fin=()=>{if(done)return;done=true;a.onended=a.onerror=null;res()};
+ a.onended=fin;a.onerror=()=>{if(done)return;done=true;a.onended=a.onerror=null;tts(text,rate).then(res)};
+ a.src=src;a.preservesPitch=true;a.playbackRate=rate||1;a.defaultPlaybackRate=rate||1;
+ a.play().catch(e=>{if(e&&e.name==="NotAllowedError"){ // still blocked: wait for the next tap rather than silently skipping the line
+   const go=()=>{a.play().catch(fin)};document.addEventListener("pointerdown",go,{once:true,capture:true});tapHint()}else fin()})})}
+function tapHint(){let t=$("taphint");if(!t){t=document.createElement("div");t.id="taphint";t.className="taphint";t.textContent="Tap anywhere to keep the audio playing";document.body.appendChild(t)}
+ t.hidden=false;document.addEventListener("pointerdown",()=>{t.hidden=true},{once:true,capture:true})}
 
 /* ---------- YouTube (embedded player, plays only the line) ---------- */
 const ytl=(v,s)=>"https://www.youtube.com/watch?v="+VID[v][0]+"&t="+Math.max(0,Math.floor(s)-1)+"s";
@@ -429,7 +450,7 @@ function storyHead(d,mode){const n=DL.indexOf(d)+1,u=d.unit;
  <div class="pills"><button class="spill" data-t="listen" aria-pressed="${mode==="listen"}">1 · Listen</button><button class="spill" data-t="speak" aria-pressed="${mode==="speak"}">2 · Speak</button></div>`}
 function bindStoryHead(d){$("back").onclick=()=>{stopAll();drawDlgList()};
  document.querySelectorAll(".pills .spill").forEach(p=>p.onclick=()=>{stopAll();p.dataset.t==="listen"?openDlg(d.id):startPractice(d)})}
-function openDlg(id){
+function openDlg(id){try{const dd=DL.find(x=>x.id===id);if(dd)preload(dd.lines.map(l=>l.a))}catch(e){}
  const d=DL.find(x=>x.id===id);stopAll();const first=d.lines[0].sp;
  $("dlgbox").innerHTML=storyHead(d,"listen")+`<div class="ctrls"><button class="btn pri" id="all">▶ Play the story</button><span class="seg" id="srate"><button data-v="slow" aria-pressed="${DS.rate<1}">Slow</button><button data-v="normal" aria-pressed="${DS.rate===1}">Normal</button></span><button class="btn" id="enb">${DS.en?"Hide English":"Show English"}</button></div>
  <div class="chat" id="script">${d.lines.map((l,j)=>{const side=l.sp===first?"a":"b";return `<div class="msg ${side}" data-n="${j}" id="l${j}" role="button" tabindex="0" aria-label="Play line ${j+1}"><span class="av ${l.sp==="Maja"?"a":"b"}">${esc(l.sp[0])}</span><div class="bub"><div class="sp">${esc(l.sp)}</div><div class="dl2">${wordsHtml(l.sv,d.unit)}</div><div class="en"${DS.en?"":" hidden"}>${esc(l.en)}</div></div></div>`}).join("")}</div>
@@ -879,7 +900,7 @@ function pContext(){const k=PX.cur||PH[0];PX.cur=k;const yt=ytOk&&window.YT&&YT.
  <div class="pexs">${k.ex.map(([sv,en])=>`<div class="pex">${pBtn(sv)}<span lang="sv"><b>${esc(sv)}</b></span><span class="hint">${esc(en)}</span></div>`).join("")}</div>
  <div class="row"><button class="btn pri" data-pmode="build">Build with it →</button></div></div>`);pBind()}
 
-function pRender(){if(PX.mode==="learn")pLearn();else if(PX.mode==="build")pBuild();else pContext()}
+function pRender(){try{const k=PX.cur||PH[0];preload([...k.ex.map(e=>PHA[e[0]]),...k.build.map(b=>PHA[pSent(b.blocks)])])}catch(e){}if(PX.mode==="learn")pLearn();else if(PX.mode==="build")pBuild();else pContext()}
 function pReset(){PX.bi=0;PX.placed=[];PX.tray=[];PX.checked=null;PX.mine="";PX.take=null;if(PX.stop){try{PX.stop()}catch(e){}PX.stop=null}}
 function pBind(){const A=s=>document.querySelectorAll("#phrbox "+s);
  A("[data-pmode]").forEach(b=>b.onclick=()=>{PX.mode=b.dataset.pmode;PX.shown=false;PX.preview=false;pReset();pRender()});
