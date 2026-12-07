@@ -632,6 +632,102 @@ function setTheme(t){const r=document.documentElement;if(t)r.dataset.theme=t;els
 $("themeBtn").onclick=()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;setTheme(dark?"light":"dark")};
 setTheme(document.documentElement.dataset.theme||null);
 
+/* ---------- own-words checker: spelling (Swedish word list) + does it fit the chunk's slot ---------- */
+const CK={dict:null,loading:null};
+function ckLoad(){if(CK.dict)return Promise.resolve(CK.dict);if(CK.loading)return CK.loading;
+ CK.loading=fetch("sv-words.txt").then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(t=>{const m=new Map();t.split("\n").forEach((w,i)=>{if(w&&!m.has(w))m.set(w,i+1)});
+  const own=(x)=>(x.match(/[a-zåäöéü]+/gi)||[]).forEach(w=>{w=w.toLowerCase();if(!m.has(w))m.set(w,60000)});
+  (typeof PH!=="undefined"?PH:[]).forEach(k=>{own(k.chunk);k.ex.forEach(e=>own(e[0]));k.build.forEach(b=>b.blocks.forEach(own));own(k.slot.frame);k.slot.ideas.forEach(own)});
+  CK.dict=m;return m}).catch(e=>{CK.loading=null;throw e});return CK.loading}
+const ckR=w=>CK.dict&&CK.dict.get(w)||Infinity;
+const ckHas=w=>CK.dict&&CK.dict.has(w);
+const VOW="aeiouyåäöé";
+function ckCompound(w){if(w.length<7)return false;for(let i=3;i<=w.length-3;i++){const a=w.slice(0,i),b=w.slice(i);
+  if(ckR(b)<80000&&(ckR(a)<80000||(a.endsWith("s")&&ckR(a.slice(0,-1))<80000)))return true}return false}
+const ckKnown=w=>ckHas(w)||/^\d+$/.test(w)||ckCompound(w);
+const AL="abcdefghijklmnopqrstuvwxyzåäö";
+function ckEdits(w){const out=new Set();for(let i=0;i<=w.length;i++){const a=w.slice(0,i),b=w.slice(i);
+  if(b)out.add(a+b.slice(1));if(b.length>1)out.add(a+b[1]+b[0]+b.slice(2));for(const c of AL){if(b)out.add(a+c+b.slice(1));out.add(a+c+b)}}return out}
+function ckSuggest(w){const seen=new Map();const add=(x,pen)=>{if(x!==w&&ckHas(x)){const s=ckR(x)*pen;if(!seen.has(x)||seen.get(x)>s)seen.set(x,s)}};
+ // diacritics first: a→ä/å, o→ö, and missing double letters are the classic learner slips
+ const dia=w.replace(/a/g,"[aäå]").replace(/o/g,"[oö]");if(dia!==w){const re=new RegExp("^"+dia+"$");for(const v of ckVariants(w))if(re.test(v))add(v,.2)}
+ const e1=ckEdits(w);e1.forEach(x=>add(x,x.length===w.length+1&&[...x].some((c,i)=>x[i+1]===c&&x.slice(0,i)+x.slice(i+1)===w)?.25:1));
+ if(seen.size<3&&w.length<=11){for(const x of e1)for(const y of ckEdits(x))add(y,40)}
+ const L=[...seen.entries()].sort((a,b)=>a[1]-b[1]);return L.filter(x=>x[1]<=L[0][1]*15).slice(0,3).map(x=>x[0])}
+function ckVariants(w){let out=[""];for(const ch of w){const opts=ch==="a"?["a","ä","å"]:ch==="o"?["o","ö"]:[ch];const n=[];for(const o of out)for(const c of opts)n.push(o+c);out=n;if(out.length>200)break}return out}
+
+/* tiny morphology: enough to spot the usual slot mistakes */
+const IRR_INF={är:"vara",var:"vara",varit:"vara",har:"ha",hade:"ha",haft:"ha",gör:"göra",gjorde:"göra",gjort:"göra",vet:"veta",visste:"veta",vetat:"veta",kan:"kunna",kunde:"kunna",kunnat:"kunna",vill:"vilja",ville:"vilja",velat:"vilja",
+ går:"gå",gick:"gå",gått:"gå",tar:"ta",tog:"ta",tagit:"ta",får:"få",fick:"få",fått:"få",ser:"se",såg:"se",sett:"se",säger:"säga",sa:"säga",sade:"säga",sagt:"säga",kommer:"komma",kom:"komma",kommit:"komma",blir:"bli",blev:"bli",blivit:"bli",
+ äter:"äta",åt:"äta",ätit:"äta",dricker:"dricka",drack:"dricka",druckit:"dricka",sover:"sova",sov:"sova",sovit:"sova",skriver:"skriva",skrev:"skriva",skrivit:"skriva",ligger:"ligga",låg:"ligga",legat:"ligga",sitter:"sitta",satt:"sitta",suttit:"sitta",
+ står:"stå",stod:"stå",stått:"stå",ger:"ge",gav:"ge",gett:"ge",springer:"springa",sprang:"springa",sprungit:"springa",hjälper:"hjälpa",hjälpte:"hjälpa",hjälpt:"hjälpa",läser:"läsa",läste:"läsa",läst:"läsa",
+ köper:"köpa",köpte:"köpa",köpt:"köpa",träffar:"träffa",ringer:"ringa",ringde:"ringa",ringt:"ringa",finns:"finnas",fanns:"finnas",funnits:"finnas",hinner:"hinna",hann:"hinna",hunnit:"hinna",orkar:"orka",bor:"bo",bodde:"bo",bott:"bo",tror:"tro",trodde:"tro",trott:"tro",
+ flyttar:"flytta",gillar:"gilla",älskar:"älska",vaknar:"vakna",duschar:"duscha",lagar:"laga",städar:"städa",pluggar:"plugga",tränar:"träna",jobbar:"jobba",vilar:"vila",börjar:"börja",slutar:"sluta",väntar:"vänta",stänger:"stänga",stängde:"stänga",öppnar:"öppna",lånar:"låna",beställer:"beställa",beställde:"beställa"};
+const IRR_SUP={vara:"varit",ha:"haft",göra:"gjort",veta:"vetat",kunna:"kunnat",vilja:"velat",gå:"gått",ta:"tagit",få:"fått",se:"sett",säga:"sagt",komma:"kommit",bli:"blivit",äta:"ätit",dricka:"druckit",sova:"sovit",skriva:"skrivit",ligga:"legat",sitta:"suttit",stå:"stått",ge:"gett",springa:"sprungit",hinna:"hunnit",finnas:"funnits",bo:"bott",tro:"trott",dö:"dött",förstå:"förstått",
+ köpa:"köpt",hjälpa:"hjälpt",läsa:"läst",ringa:"ringt",stänga:"stängt",beställa:"beställt",höra:"hört",känna:"känt",tänka:"tänkt",resa:"rest",skicka:"skickat",byta:"bytt",hälla:"hällt",glömma:"glömt",träffa:"träffat"};
+const IRR_PRES={vara:"är",ha:"har",göra:"gör",veta:"vet",kunna:"kan",vilja:"vill",gå:"går",ta:"tar",få:"får",se:"ser",säga:"säger",komma:"kommer",bli:"blir",ska:"ska",böra:"bör",måste:"måste",stå:"står",bo:"bor",tro:"tror",ge:"ger",dö:"dör",förstå:"förstår"};
+function ckInf(w){ // the infinitive behind a finite/past/supine form, or null if w already looks like one / is unknown
+ if(IRR_INF[w])return IRR_INF[w];if(w.endsWith("a")&&ckHas(w))return null;
+ const t=[[/ar$/,"a",x=>x.slice(0,-1)],[/er$/,"",x=>x.slice(0,-2)+"a"],[/ade$/,"",x=>x.slice(0,-2)],[/(te|de)$/,"",x=>x.slice(0,-2)+"a"],[/at$/,"",x=>x.slice(0,-1)],[/it$/,"",x=>x.slice(0,-2)+"a"],[/t$/,"",x=>x.slice(0,-1)+"a"]];
+ for(const [re,,f] of t)if(re.test(w)){const c=f(w);if(c.endsWith("a")&&ckR(c)<40000&&(ckHas(c.slice(0,-1)+"ar")||ckHas(c.slice(0,-1)+"er")||ckHas(c+"r")||ckHas(c.slice(0,-1)+"t")))return c}
+ if(/^[^aeiouyåäö]*[aeiouyåäö]r$/.test(w)&&ckR(w.slice(0,-1))<20000&&VOW.includes(w.slice(-2,-1)))return w.slice(0,-1);
+ return null}
+const ckIsInf=w=>w.endsWith("a")&&ckHas(w)&&(ckHas(w+"r")||ckHas(w.slice(0,-1)+"er")||IRR_PRES[w]||IRR_SUP[w])||!!IRR_PRES[w]&&!/r$/.test(w)&&w.length<4;
+function ckSup(inf){if(IRR_SUP[inf])return IRR_SUP[inf];if(!inf.endsWith("a"))return ckHas(inf+"tt")?inf+"tt":null;const s=inf.slice(0,-1);
+ for(const c of [s+"at",s+"t",s+"it"]) if(ckHas(c)&&(c!==s+"at"||ckHas(s+"ar")))return c;return ckHas(s+"ar")?s+"at":null}
+function ckPres(inf){if(IRR_PRES[inf])return IRR_PRES[inf];if(ckHas(inf+"r")&&ckHas(inf.slice(0,-1)+"at"))return inf+"r";const e=inf.slice(0,-1)+"er";if(ckHas(e))return e;return ckHas(inf+"r")?inf+"r":null}
+const SUBJ=new Set(["jag","du","han","hon","vi","ni","de","dom","det","den","man","hen"]);
+const OBJ2SUBJ={mig:"jag",mej:"jag",dig:"du",dej:"du",honom:"han",henne:"hon",oss:"vi",er:"ni",dem:"de"};
+const SUBJ2OBJ={jag:"mig",du:"dig",han:"honom",hon:"henne",vi:"oss",ni:"er",de:"dem",dom:"dem"};
+const SOFT=new Set(["bara","också","inte","verkligen","riktigt","alltid","nog","gärna","snart","faktiskt","nu","sen","lite","först","aldrig","ofta","kanske","äntligen","typ"]);
+const DAYS=["måndag","tisdag","onsdag","torsdag","fredag","lördag","söndag"],MONTHS=["januari","februari","mars","april","maj","juni","juli","augusti","september","oktober","november","december"],LANGS=["svenska","engelska","tyska","franska","spanska","danska","norska","finska","italienska","arabiska"];
+const CKIND={k01:"obj",k02:"time",k19:"time",k03:"np",k04:"adj",k05:"inf",k06:"inf",k07:"inf",k09:"inf",k15:"inf",k16:"inf",k18:"inf",k25:"inf",k31:"inf",k32:"inf",k23:"sup",
+ k10:"sub",k14:"sub",k20:"sub",k22:"sub",k24:"sub",k27:"sub",k28:"sub",k29:"sub",k33:"sub",k11:"npatt",k13:"npatt",k17:"npatt",k26:"npatt",k21:"npatt",k12:"def",k08:"npatt",k30:"main"};
+
+function ckDef(n){const v=VOW.includes(n.slice(-1));return (v?[n+"n",n+"t"]:[n+"en",n+"et"]).filter(x=>ckR(x)<50000&&!ckInf(x)).sort((a,b)=>ckR(a)-ckR(b))[0]}
+function ckGender(n){ // "en" / "ett" from how often the definite forms appear; compounds take the gender of their last part
+ for(let i=0;i<=n.length-3;i++){const h=n.slice(i);if(!ckHas(h))continue;const v=VOW.includes(h.slice(-1)),en=ckR(v?h+"n":h+"en"),ett=ckR(v?h+"t":h+"et");
+  if(en===Infinity&&ett===Infinity)continue;if(ett*2.5<en&&ett<40000)return"ett";if(en*6<ett&&en<40000)return"en";return null}return null}
+/* returns {ready, spell:[{w,sug}], gram:[{msg,fix}]} for the words typed into the slot */
+function ckCheck(k,raw){const out={ready:!!CK.dict,spell:[],gram:[],caps:[]};const txt=raw.trim().replace(/\s+/g," ");if(!txt||!CK.dict)return out;
+ const toks=txt.match(/[\p{L}]+/gu)||[];
+ toks.forEach((t,i)=>{const lw=t.toLowerCase();
+  if(t!==lw&&(DAYS.includes(lw)||MONTHS.includes(lw)||LANGS.includes(lw)))out.caps.push({w:t,fix:lw});
+  else if(t!==lw&&i>0&&!ckHas(lw))return; // a name: can't judge spelling
+  else if(!ckKnown(lw))out.spell.push({w:t,sug:ckSuggest(lw)})});
+ const W=txt.toLowerCase().replace(/[.,!?]/g,"").split(" ").filter(Boolean),kind=CKIND[k.id],G=(msg,fix)=>out.gram.push({msg,fix}),re=(arr)=>arr.join(" ");
+ if(/att \{…\}/.test(k.slot.frame)&&W[0]==="att"){G("The chunk already ends in att, so leave it out of your words.",re(W.slice(1)));return out}
+ let i=0;while(i<W.length-1&&SOFT.has(W[i]))i++;const w=W[i]||"";
+ if(kind==="inf"||kind==="sup"){
+  if(W[0]==="att"){G("No att here: go straight into the verb.",re(W.slice(1)));return out}
+  if(SUBJ.has(w)){G(`Start with a verb, not ${w}: the chunk already says who does it.`,null);return out}
+  const inf=ckInf(w);
+  if(kind==="inf"&&inf){const f=W.slice();f[i]=inf;G(`After “${k.chunk.split(/[(/…]/)[0].trim()}” the verb stays in its basic form: ${inf}, not ${w}.`,re(f))}
+  if(kind==="sup"){const lem=inf||(ckIsInf(w)?w:null),sup=lem&&ckSup(lem);if(sup&&sup!==w){const f=W.slice();f[i]=sup;G(`After har the verb takes its -t form (the supine): ${sup}, not ${w}.`,re(f))}}}
+ if(kind==="sub"&&W.length){
+  if(OBJ2SUBJ[W[0]]){const f=W.slice();f[0]=OBJ2SUBJ[W[0]];G(`The one doing it is ${f[0]}, not ${W[0]}.`,re(f))}
+  else if(W.length>1&&SUBJ.has(W[1])&&!SUBJ.has(W[0])&&!SOFT.has(W[0])&&(ckInf(W[0])||IRR_INF[W[0]]||/r$/.test(W[0]))){const f=W.slice();[f[0],f[1]]=[f[1],f[0]];G(`After om/att the subject comes first: ${f[0]} ${f[1]}, not ${W[0]} ${W[1]}.`,re(f))}
+  else if(SUBJ.has(W[0])&&W[2]==="inte"&&W[1]&&!SOFT.has(W[1])){const f=W.slice();[f[1],f[2]]=[f[2],f[1]];G(`In an om/att clause, inte goes before the verb: ${f[0]} inte ${W[1]}.`,re(f))}
+  else if(SUBJ.has(W[0])&&W[1]&&ckIsInf(W[1])&&!["ska","kan","vill","måste"].includes(W[1])){const p=ckPres(W[1]);if(p&&p!==W[1]){const f=W.slice();f[1]=p;G(`The verb needs its present form here: ${W[0]} ${p}.`,re(f))}}
+  else if(W.length===1&&SUBJ.has(W[0]))G(`Add what ${W[0]} does: ${W[0]} kommer, ${W[0]} har tid …`,null)}
+ if(kind==="obj"&&SUBJ2OBJ[W[0]]&&W.length===1){G(`After med use the object form: ${SUBJ2OBJ[W[0]]}, not ${W[0]}.`,SUBJ2OBJ[W[0]])}
+ if(kind==="time"&&W.length){
+  if(DAYS.includes(W[0])){G(`Days need på: på ${W[0]}.`,re(["på",...W]))}
+  else if(W[0]==="på"&&(W[1]==="morgon"||W[1]==="kväll")){const f=W.slice();f[0]="i";G(`It's i ${W[1]} (tomorrow/tonight), not på ${W[1]}.`,re(f))}
+  else if(W[0]==="nästa"&&W[1]==="veckan"){G("Nästa takes the plain form: nästa vecka.",re(["nästa","vecka",...W.slice(2)]))}}
+ if(kind==="adj"&&w&&w!=="som"){const NO=["bra","kul","fel","illa","okej","ok","sådär","konstigt","synd","lagom","jätte"];
+  let j=i;while(j<W.length-1&&["väldigt","ganska","riktigt","så","för","helt","mycket","lite","jätte","superbra"].includes(W[j]))j++;const a=W[j];
+  if(a&&!a.endsWith("t")&&!NO.includes(a)&&!ckIsInf(a)){const c=a.endsWith("d")?a.slice(0,-1)+"tt":VOW.includes(a.slice(-1))?a+"tt":a+"t";
+   if(ckR(c)<60000&&ckR(a)<60000){const f=W.slice();f[j]=c;G(`With det känns the describing word takes -t: ${c}, not ${a}.`,re(f))}}}
+ if((kind==="npatt")&&w){
+  if(W[0]==="att"&&W[1]){const inf=ckInf(W[1]);if(inf){const f=W.slice();f[1]=inf;G(`After att use the basic form: att ${inf}.`,re(f))}}
+  else if(ckIsInf(W[0])&&W[0].length>2&&!["kaffe","pizza","glass","fika","sushi","resa","mat"].includes(W[0])){G(`To use a verb here, put att in front: att ${W[0]}.`,re(["att",...W]))}
+  else if(k.id==="k21"&&W.length===1&&!/(en|et|n|t)$/.test(W[0])){const d=ckDef(W[0]);if(d)G(`Thanks are usually for something specific, so the definite form: tack för ${d}.`,d)}}
+ if(kind==="def"&&W.length===1&&!/(en|et|n|t|na|a)$/.test(W[0])){const d=ckDef(W[0]);if(d)G(`Hur går det med …? asks about something specific, so use the definite form: ${d}.`,d)}
+ if(kind==="np"){const a=W.findIndex(x=>x==="en"||x==="ett");const n=a>=0&&W[a+1];
+  if(n&&!["kaffe","te","öl","vatten","glass"].includes(n)){const g=ckGender(n);if(g&&g!==W[a]){const f=W.slice();f[a]=g;G(`${n} is an ${g}-word: ${g} ${n}.`,re(f))}}}
+ return out}
+
 /* ---------- phrases: ready-made chunks (learn · build · in context) ---------- */
 const PH=(window.PHRASES&&window.PHRASES.list)||[],PHA=(window.PHRASES&&window.PHRASES.audio)||{};
 const PX={mode:"learn",cur:null,shown:false,preview:false,filter:"all",bi:0,placed:[],tray:[],checked:null,mine:"",take:null,stop:null};
@@ -708,34 +804,46 @@ function pBuild(){const k=PX.cur||PH[0];PX.cur=k;if(PX.bi>2)return pYours();cons
 function pCheck(){const k=PX.cur,it=k.build[PX.bi],ans=pSent(it.blocks),got=pSent(PX.placed.map(p=>p.t));const ok=pNorm(got)===pNorm(ans);
  const bad=[];PX.placed.forEach((p,j)=>{if(pPlain(p.t)!==pPlain(it.blocks[j]||""))bad.push(j)});PX.checked={ok,ans,bad};if(ok)pSay(ans);pBuild()}
 
-const PKIND={k05:"inf",k06:"inf",k07:"inf",k09:"inf",k15:"inf",k16:"inf",k18:"inf",k25:"inf",k31:"inf",k32:"inf",k10:"sub",k14:"sub",k20:"sub",k22:"sub",k24:"sub",k27:"sub",k28:"sub",k29:"sub",k33:"sub"};
-const PRON=new Set(["jag","du","han","hon","vi","ni","de","dom","det","den","man","mamma","pappa"]);
-function pAdvice(k,txt){const w=txt.trim().toLowerCase().split(/\s+/).filter(Boolean),kind=PKIND[k.id];if(!w.length)return"";
- if(w[0]==="att"&&/att \{…\}/.test(k.slot.frame))return"The chunk already ends in att, so leave it out of your words.";
- if(kind==="inf"){if(w[0]==="att")return"No att here: straight into the basic verb (laga, not att laga).";
-  if(w[0].length>3&&/(ar|er|ör)$/.test(w[0])&&!["efter","under","över","eller","sover"].includes(w[0])&&!/(are|ere)$/.test(w[0]))return`“${w[0]}” looks like the present tense. Use the basic form, which usually ends in -a: ${w[0].replace(/ar$/,"a").replace(/er$/,"a").replace(/ör$/,"öra")}?`}
- if(kind==="sub"&&w.length>1&&PRON.has(w[1])&&!PRON.has(w[0])&&!["inte","bara"].includes(w[0]))return`After om/att the subject comes first: “${w[1]} ${w[0]}”, not “${w[0]} ${w[1]}”.`;
- return""}
-function pYours(){const k=PX.cur,fr=k.slot.frame,[a,b]=fr.split("{…}"),mine=PX.mine.trim(),sent=mine?(a+mine+b).replace(/\s+([?!.,])/g,"$1"):"",adv=pAdvice(k,PX.mine);
+function pYours(){const k=PX.cur,[a,b]=k.slot.frame.split("{…}");
  $("phrbox").innerHTML=pLayout(`<div class="pcard">
  <div class="top"><span>${esc(k.chunk)}</span><span>Step 4 of 4 · your own words</span></div>
  <div class="ptask">Click your own words into the slot</div>
  <p class="note">${esc(k.slot.hint)}</p>
- <div class="pslot" lang="sv">${a.trim()?pBlk("*"+a.trim()):""}<input class="slot" id="pmine" value="${esc(PX.mine)}" placeholder="your words" autocomplete="off" autocapitalize="none" spellcheck="false" lang="sv" aria-label="Your words">${/[\p{L}]/u.test(b)?pBlk("*"+b.trim()):`<span class="pend">${esc(b.trim())}</span>`}</div>
+ <div class="pslot" lang="sv">${a.trim()?pBlk("*"+a.trim()):""}<input class="slot" id="pmine" value="${esc(PX.mine)}" placeholder="your words" autocomplete="off" autocapitalize="none" spellcheck="false" lang="sv" aria-label="Your words" aria-describedby="pchk">${/[\p{L}]/u.test(b)?pBlk("*"+b.trim()):`<span class="pend">${esc(b.trim())}</span>`}</div>
  <div class="hint">Ideas: ${k.slot.ideas.map(x=>`<button class="link" data-pidea="${esc(x)}">${esc(x)}</button>`).join(" · ")}</div>
- <p class="padv" id="padv" aria-live="polite">${adv?"💡 "+esc(adv):""}</p>
- <div id="psent">${sent?`<div class="pbig" lang="sv">${esc(sent)}</div>
-  <div class="row"><button class="say" id="pme">▶ Hear it</button><button class="btn rec" id="prec">● Say it</button><div class="lvl"><i id="plvl"></i></div></div><div id="pscore">${PX.take||""}</div>`:""}</div>
+ <div class="pchk" id="pchk" aria-live="polite"></div>
+ <div id="psent"></div>
  <p class="note">Reminder: ${esc(k.note)}</p>
  <div class="row"><button class="btn sm" id="predo">↺ Build again</button><button class="btn sm" data-pmode="context">Hear it in context →</button><button class="btn sm" id="pnk">Next phrase →</button></div></div>`);
- pBind();const m=$("pmine");m.oninput=()=>{PX.mine=m.value;PX.take=null;const p=m.selectionStart;pYours();const n=$("pmine");n.focus();n.setSelectionRange(p,p)};
- if(!sent)return;$("pme").onclick=()=>pSay(sent);
+ pBind();const m=$("pmine");let t=0;
+ m.oninput=()=>{PX.mine=m.value;PX.take=null;clearTimeout(t);$("pchk").innerHTML=m.value.trim()?`<span class="hint">Checking when you pause…</span>`:"";t=setTimeout(pUpd,650)};
+ m.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();clearTimeout(t);pUpd()}};
+ pUpd()}
+function pSetMine(v){PX.mine=v;PX.take=null;const m=$("pmine");if(m){m.value=v;m.focus()}pUpd()}
+async function pUpd(){const k=PX.cur;if(!k||!$("pchk"))return;const [a,b]=k.slot.frame.split("{…}"),mine=PX.mine.trim(),sent=mine?(a+mine+b).replace(/\s+([?!.,])/g,"$1"):"";
+ const box=$("pchk"),ps=$("psent");
+ if(!mine){box.innerHTML="";ps.innerHTML="";return}
+ let failed=false;if(!CK.dict){box.innerHTML=`<span class="hint">Loading the Swedish word list…</span>`;try{await ckLoad()}catch(e){failed=true}}
+ if(PX.mine.trim()!==mine)return; // typed on meanwhile
+ const r=ckCheck(k,mine),wrong=new Set(r.spell.map(x=>x.w.toLowerCase())),items=[];
+ const swapTok=(w,to)=>mine.replace(new RegExp("(^|[^\\p{L}])"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?=[^\\p{L}]|$)","u"),"$1"+to);
+ r.spell.forEach(x=>items.push(`<li class="bad"><b>“${esc(x.w)}”</b> isn’t a Swedish word I know. ${x.sug.length?`Did you mean ${x.sug.map(s=>`<button class="fix" data-pfix="${esc(swapTok(x.w,s))}">${esc(s)}</button>`).join(" or ")}?`:"Check the spelling: I can’t find anything close."}</li>`));
+ r.caps.forEach(x=>items.push(`<li class="bad">Days, months and languages are written in lower case in Swedish: <button class="fix" data-pfix="${esc(swapTok(x.w,x.fix))}">${esc(x.fix)}</button></li>`));
+ const best=t=>{let o=t;r.spell.forEach(x=>{if(x.sug[0])o=o.replace(new RegExp("(^|[^\\p{L}])"+x.w.toLowerCase()+"(?=[^\\p{L}]|$)","u"),"$1"+x.sug[0])});return o};
+ r.gram.forEach(g=>{if(g.fix!=null)g.fix=best(g.fix);const full=g.fix!=null?(a+g.fix+b).replace(/\s+([?!.,])/g,"$1"):"";items.push(`<li class="warn">${full?`Did you mean to say <b lang="sv">“${esc(full)}”</b>? <button class="fix" data-pfix="${esc(g.fix)}">Use this</button><br>`:""}<span class="hint" style="color:inherit">${esc(g.msg)}</span></li>`)});
+ box.innerHTML=failed?`<span class="hint">I couldn’t load the word list, so spelling isn’t being checked right now.</span>`
+  :items.length?`<ul>${items.join("")}</ul>`:`<p class="good">✓ Every word is spelled correctly and it fits the chunk.</p>`;
+ box.querySelectorAll("[data-pfix]").forEach(x=>x.onclick=()=>pSetMine(x.dataset.pfix));
+ const marked=esc(sent).replace(/[\p{L}]+/gu,w=>wrong.has(w.toLowerCase())?`<span class="wd miss">${w}</span>`:w);
+ ps.innerHTML=`<div class="pbig" lang="sv">${marked}</div>
+  <div class="row"><button class="say" id="pme">▶ Hear it</button><button class="btn rec" id="prec">● Say it</button><div class="lvl"><i id="plvl"></i></div></div><div id="pscore">${PX.take||""}</div>`;
+ $("pme").onclick=()=>pSay(sent);
  const rb=$("prec");rb.onclick=async()=>{if(rb.dataset.on){PX.stop&&PX.stop();return}stopAudio();rb.dataset.on=1;rb.textContent="■ Stop";$("pscore").innerHTML=`<p class="hint">Listening… say your sentence.</p>`;
-  let r;try{r=await captureSpeech(sent,"plvl",fn=>PX.stop=fn)}catch(e){r={err:"The microphone isn’t available ("+(e.message||e.name||e)+")."}}
-  if(r.err&&r.s==null)PX.take=`<p style="color:var(--bad)">${esc(r.err)}</p>`;
-  else{const sc=scoreLine(sent,[r.heard||""]),g=grd(r.s);const url=r.blob?URL.createObjectURL(r.blob):"";
-   PX.take=`<div class="pbig" lang="sv">${markScored(sent,sc.marks)}</div><p><b style="color:${g[1]}">${g[0]}</b> · ${r.s}% · heard “${esc(r.heard||"nothing")}”</p>${url?`<audio controls src="${url}"></audio>`:""}`}
-  pYours()}}
+  let rr;try{rr=await captureSpeech(sent,"plvl",fn=>PX.stop=fn)}catch(e){rr={err:"The microphone isn’t available ("+(e.message||e.name||e)+")."}}
+  if(rr.err&&rr.s==null)PX.take=`<p style="color:var(--bad)">${esc(rr.err)}</p>`;
+  else{const sc=scoreLine(sent,[rr.heard||""]),g=grd(rr.s),url=rr.blob?URL.createObjectURL(rr.blob):"";
+   PX.take=`<div class="pbig" lang="sv">${markScored(sent,sc.marks)}</div><p><b style="color:${g[1]}">${g[0]}</b> · ${rr.s}% · heard “${esc(rr.heard||"nothing")}”</p>${url?`<audio controls src="${url}"></audio>`:""}`}
+  pUpd()}}
 
 function pContext(){const k=PX.cur||PH[0];PX.cur=k;const yt=ytOk&&window.YT&&YT.Player;
  $("phrbox").innerHTML=pLayout(`<div class="pcard">
@@ -765,7 +873,7 @@ function pBind(){const A=s=>document.querySelectorAll("#phrbox "+s);
  const ck=$("pck");if(ck)ck.onclick=pCheck;const cl=$("pcl");if(cl)cl.onclick=()=>{PX.placed=[];pBuild()};
  const ag=$("pag");if(ag)ag.onclick=()=>{PX.placed=[];PX.checked=null;pBuild()};
  const nx=$("pnx");if(nx)nx.onclick=()=>{PX.bi++;PX.placed=[];PX.tray=[];PX.checked=null;pBuild()};
- A("[data-pidea]").forEach(b=>b.onclick=()=>{PX.mine=b.dataset.pidea;PX.take=null;pYours()});
+ A("[data-pidea]").forEach(b=>b.onclick=()=>pSetMine(b.dataset.pidea));
  const rd=$("predo");if(rd)rd.onclick=()=>{pReset();pBuild()};
  const nk=$("pnk");if(nk)nk.onclick=()=>{PX.cur=PH[(PH.indexOf(PX.cur)+1)%PH.length];pReset();pBuild()}}
 function drawPhr(){phInit();pRender()}

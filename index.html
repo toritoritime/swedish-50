@@ -355,6 +355,11 @@ mark.chm{background:var(--claret);color:#fff;border-radius:3px;padding:0 3px}
 .say.sm{min-height:34px;padding:0 10px;font-size:14px}
 .link{background:none;border:0;padding:0;font:inherit;color:var(--blue);text-decoration:underline;cursor:pointer}
 @media(max-width:600px){.blk{font-size:17px;padding:8px 11px 7px}.pcard{padding:14px}}
+.pchk ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}.pchk li{border-radius:8px;padding:10px 12px;line-height:1.5}
+.pchk li.bad{background:color-mix(in srgb,var(--bad) 10%,transparent);border-left:4px solid var(--bad)}.pchk li.warn{background:color-mix(in srgb,var(--yel) 16%,transparent);border-left:4px solid var(--yel)}
+.pchk .good{margin:0;color:var(--good);font-weight:700}
+.fix{font:700 15px var(--serif);border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:3px 11px;cursor:pointer;margin:2px 2px}
+.fix:hover{border-color:var(--ink)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0]?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
